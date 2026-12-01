@@ -1,0 +1,9 @@
+LOD 2
+ADD 0 
+SET 2
+LOD 0 
+SUB 1
+SET 0
+JNZ 0
+LOD 2
+HLT 

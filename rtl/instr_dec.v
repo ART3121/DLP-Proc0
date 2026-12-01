@@ -6,12 +6,15 @@
 `define NOP                     4'b0101
 `define SET                     4'b0110
 `define JMP                     4'b0111
-`define HLT                     4'b1000
+`define JIZ                     4'b1000
+`define JNZ                     4'b1001
+`define HLT                     4'b1010
 
 module instr_dec(
-    input  [3:0] opcode,
-    output       we,ld,
-    output [2:0] op_ula
+    input   [3:0] opcode,
+    input         zero,         
+    output        we,ld,
+    output  [2:0] op_ula
 );
 reg [4:0] data;
 
@@ -25,7 +28,10 @@ always @(*)begin
         `NOP: data = 5'b00101; // NOP
         `SET: data = 5'b01101; // SET
         `JMP: data = 5'b10101; // JMP
+        `JIZ: data = { zero, 4'b0101}; // salta se acc == 0
+        `JNZ: data = {~zero, 4'b0101}; // salta se acc != 0
         `HLT: data = 5'b10101; // HLT
+        default: data = 5'b00101;
     endcase
 end
 

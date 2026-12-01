@@ -13,7 +13,10 @@ O opcode e decodificado em hardware por rtl/instr_dec.v, que gera
 op_ula, we (escrita na RAM) e ld (carga do PC).
 
     ADD 0000   SUB 0001   MLT 0010   DIV 0011   LOD 0100
-    NOP 0101   SET 0110   JMP 0111   HLT 1000
+    NOP 0101   SET 0110   JMP 0111   JIZ 1000   JNZ 1001
+    HLT 1010
+    JIZ addr    = salta para addr se acc == 0
+    JNZ addr    = salta para addr se acc != 0
     HLT         = salto para a propria linha (sem addr)
     NOP         sem addr (sai 0000)
 
@@ -39,7 +42,9 @@ OPCODES = {
     "NOP": "0101",
     "SET": "0110",
     "JMP": "0111",
-    "HLT": "1000",
+    "JIZ": "1000",
+    "JNZ": "1001",
+    "HLT": "1010",
 }
 SEM_ADDR = {"NOP", "HLT"}      # nao recebem addr
 LINHAS_ROM = 16
@@ -54,6 +59,8 @@ DESCRICAO = {
     "NOP": "nao faz nada",
     "SET": "mem[{a}] = acc",
     "JMP": "pc = {a}",
+    "JIZ": "pc = {a} se acc == 0",
+    "JNZ": "pc = {a} se acc != 0",
     "HLT": "para (pc = {a})",
 }
 

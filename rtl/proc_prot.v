@@ -6,7 +6,7 @@ module proc_prot (
     output             [3:0] addr_rom
  );
 
-// Wires
+// Auxiliar Wires
     wire        [15:0] sram_out;
     wire signed [15:0] rslt;
     wire         [7:0] data_rom;
@@ -18,9 +18,13 @@ module proc_prot (
     wire  [2:0] opcode_alu;   
     wire        we_ram;      
 
+// Flags
+    wire flag_zero, flag_neg, flag_par, flag_div0;
+
 // Instances
     instr_dec u_dec(
         .opcode(opcode),
+        .zero(flag_zero),
         .op_ula(opcode_alu),
         .we(we_ram),
         .ld(load_pc)
@@ -59,6 +63,16 @@ module proc_prot (
         .rst(rst), 
         .acc_in(rslt), 
         .acc_out(acc_out)
+    );
+
+    flags_acc u_flags(
+        .acc(acc_out),
+        .sram_out(sram_out),
+        .op_ula(opcode_alu),
+        .zero(flag_zero),
+        .neg(flag_neg),
+        .par(flag_par),
+        .div0(flag_div0)
     );
 
 // Assign

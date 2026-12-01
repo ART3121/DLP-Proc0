@@ -1,22 +1,22 @@
-// Gerado por montador.py a partir de t8_teste_JZN.asm. Nao edite: edite o .asm.
+// Gerado por montador.py a partir de soma2.asm. Nao edite: edite o .asm.
 // Uma instrucao por linha, 16 bits: opcode (8 bits) | operand (8 bits, endereco ou imediato).
 //
 //opcode operand      linha  instrucao  o que faz
-0001010000000101   // 0     LDI 5      acc = 5
+0001010000001010   // 0     LDI 10     acc = 10
 0011000000000000   // 1     SET 0      mem[0] = acc
-0001010000000100   // 2     LDI 4      acc = 4
+0001010000010100   // 2     LDI 20     acc = 20
 0011000000000001   // 3     SET 1      mem[1] = acc
-0001010000000001   // 4     LDI 1      acc = 1
-0011000000001111   // 5     SET 15     mem[15] = acc
-0000010000000000   // 6     LOD 0      acc = mem[0]
-0000000000000001   // 7     ADD 1      acc = acc + mem[1]
-0011000000000000   // 8     SET 0      mem[0] = acc
-0000010000000001   // 9     LOD 1      acc = mem[1]
-0000000100001111   // 10    SUB 15     acc = acc - mem[15]
-0011000000000001   // 11    SET 1      mem[1] = acc
-0010001000000110   // 12    JNZ 6      pc = 6 se acc != 0
-0000010000000000   // 13    LOD 0      acc = mem[0]
-0010111100001110   // 14    HLT        para (pc = 14)
+0000010000000000   // 4     LOD 0      acc = mem[0]
+0000000000000001   // 5     ADD 1      acc = acc + mem[1]
+0011000000000010   // 6     SET 2      mem[2] = acc
+0000010100000000   // 7     NOP        (preenchimento)
+0000010100000000   // 8     NOP        (preenchimento)
+0000010100000000   // 9     NOP        (preenchimento)
+0000010100000000   // 10    NOP        (preenchimento)
+0000010100000000   // 11    NOP        (preenchimento)
+0000010100000000   // 12    NOP        (preenchimento)
+0000010100000000   // 13    NOP        (preenchimento)
+0000010100000000   // 14    NOP        (preenchimento)
 0000010100000000   // 15    NOP        (preenchimento)
 0000010100000000   // 16    NOP        (preenchimento)
 0000010100000000   // 17    NOP        (preenchimento)

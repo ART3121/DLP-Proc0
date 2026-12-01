@@ -1,3 +1,13 @@
+// ======================================================================== //
+// Module Name: instr_dec
+// Author:      Arthur Araújo Martins
+// Date:        2026-11-24
+//
+// Description: Instruction decoder. Turns the 4-bit opcode into the
+//              control word {ld, we, op_ula}. For the conditional jumps
+//              (JIZ, JNZ), ld comes from the zero flag.
+//              Opcodes must match program/montador.py.
+// ======================================================================== //
 `define ADD                     4'b0000
 `define SUB                     4'b0001
 `define MUL                     4'b0010

@@ -2,7 +2,7 @@
   "metadata": {
     "projectName": "port_CycloneV_acc",
     "createdAt": "2026-10-13T13:57:31.955Z",
-    "lastModified": "2026-12-01T11:47:38.716Z",
+    "lastModified": "2026-12-01T13:28:15.884Z",
     "computerName": "DESKTOP-84DOCI2",
     "appVersion": "lace 0.7.0",
     "projectPath": "/home/aaraujo/Projetos/DLP-Proc0"
@@ -20,8 +20,8 @@
         "isTopLevel": true
       },
       {
-        "name": "proc_prot.v",
-        "path": "rtl/proc_prot.v",
+        "name": "sys_prot.v",
+        "path": "rtl/sys_prot.v",
         "isTopLevel": false
       },
       {
@@ -77,6 +77,11 @@
       {
         "name": "flags_acc.v",
         "path": "rtl/flags_acc.v",
+        "isTopLevel": false
+      },
+      {
+        "name": "proc_core.v",
+        "path": "rtl/proc_core.v",
         "isTopLevel": false
       }
     ],

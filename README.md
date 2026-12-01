@@ -1,8 +1,50 @@
 # DLP-Proc0
 
-Processador de acumulador de 16 bits escrito do zero em Verilog na disciplina de Dispositivos Lógicos Programáveis (DLP). O projeto é feito na AURORA e roda na placa **DE2-115**. O programa avança uma instrução a cada aperto de botão, e o valor do acumulador aparece em decimal nos displays de 7 segmentos.
+Sistema com um processador de acumulador de 16 bits, escrito do zero em Verilog na disciplina de Dispositivos Lógicos Programáveis (DLP). O projeto é feito na AURORA e roda na placa **DE2-115**. O programa avança uma instrução a cada aperto de botão, e o valor do acumulador aparece em decimal nos displays de 7 segmentos.
 
-## Arquitetura
+## Hierarquia
+
+O projeto separa o processador das memórias e da placa, em três níveis:
+
+```
+proc_DE2_115            topo da placa: botões, displays e LEDs
+ ├── debounce           filtro do botão que serve de clock
+ ├── display5           acc em decimal nos displays
+ │    ├── decimal16_dabble
+ │    └── dig7 (x5)
+ ├── dig7 (x2)          PC em decimal
+ └── sys_prot  (sys)    protótipo do sistema: processador + memórias
+      ├── proc_core (u_core)   o processador (CPU)
+      │    ├── pc_counter  (PC)
+      │    ├── instr_dec   (u_dec)
+      │    ├── flags_acc   (u_flags)
+      │    ├── ula16s      (ula0)
+      │    └── acumulador  (acc_reg)
+      ├── rom       (u_rom)    memória de programa
+      └── ram       (u_ram)    memória de dados
+```
+
+- **`proc_core`** é o processador: busca, decodifica e executa. Não tem memória dentro.
+- **`sys_prot`** é o sistema: liga o processador à ROM e à RAM. Ainda não é um microcontrolador, porque o programa não tem acesso a entrada e saída (ver [Estado atual](#estado-atual)).
+- **`proc_DE2_115`** liga o sistema à placa. Os displays e os LEDs leem o `acc`, o PC e a instrução direto do hardware, como uma janela de depuração. O programa não controla o que aparece ali.
+
+### Interface do processador
+
+A arquitetura é Harvard: a memória de programa e a de dados são separadas, cada uma com seu barramento. Por isso o `proc_core` tem duas portas de memória, e busca a instrução e lê o operando no mesmo ciclo.
+
+| Porta | Direção | Largura | Função |
+|---|---|---|---|
+| `clk`, `rst` | entrada | 1 | Clock e reset síncrono |
+| `addr_rom` | saída | 4 | Endereço da instrução (o PC) |
+| `data_rom` | entrada | 8 | Instrução lida da ROM |
+| `addr_ram` | saída | 4 | Endereço do operando, campo `addr` da instrução |
+| `we_ram` | saída | 1 | Escreve o `acc` em `RAM[addr_ram]` |
+| `sram_out` | entrada | 16 | Operando lido da RAM |
+| `acc_out` | saída | 16 | O acumulador, também o dado escrito na RAM |
+
+As duas memórias precisam ter leitura assíncrona: a instrução e o operando têm que chegar no mesmo ciclo em que o endereço muda. Com memória de leitura síncrona, como a memória de bloco da FPGA, o processador precisaria de mais de um ciclo por instrução.
+
+## Arquitetura do processador
 
 Tem um único registrador visível, o acumulador (`acc`). Toda operação da ULA usa o `acc` como primeiro operando e uma posição da RAM como segundo, e o resultado volta para o `acc`. Cada instrução executa em um ciclo de clock.
 
@@ -28,21 +70,22 @@ Dados:
                                            +--> RAM[addr] (quando we = 1)
 ```
 
-| Módulo | Arquivo | Função |
-|---|---|---|
-| `proc_prot` | `rtl/proc_prot.v` | O processador: liga PC, ROM, decodificador, flags, RAM, ULA e acumulador |
-| `pc_counter` | `rtl/pc_counter.v` | Contador de programa de 4 bits, com carga para salto |
-| `rom` | `rtl/rom.v` | Memória de programa, 16 palavras de 8 bits, lida de `program/programa.txt` |
-| `instr_dec` | `rtl/instr_dec.v` | Decodificador: transforma o opcode de 4 bits em `op_ula`, `we` e `ld` |
-| `flags_acc` | `rtl/flags_acc.v` | Flags sobre o `acc`: `zero`, `neg`, `par` e `div0`. Só o `zero` é usado hoje |
-| `ram` | `rtl/ram.v` | Memória de dados, 16 palavras de 16 bits, iniciada com `program/ram.txt`. Leitura assíncrona, escrita na borda do clock |
-| `ula16s` | `rtl/ula16s.v` | ULA de 16 bits com sinal |
-| `acumulador` | `rtl/acumulador.v` | Registrador de 16 bits com sinal e reset síncrono |
-| `proc_DE2_115` | `rtl/proc_DE2_115.v` | Topo da placa: botões, displays e LEDs |
-| `debounce` | `rtl/debounce.v` | Sincronizador e filtro do botão (2^20 ciclos a 50 MHz, cerca de 21 ms) |
-| `display5` | `rtl/display5.v` | Mostra um número de 16 bits com sinal em 5 displays |
-| `decimal16_dabble` | `rtl/decimal16_dabble.v` | Binário para BCD pelo algoritmo double dabble |
-| `dig7` | `rtl/dig7.v` | Dígito BCD para 7 segmentos |
+| Nível | Módulo | Arquivo | Função |
+|---|---|---|---|
+| Placa | `proc_DE2_115` | `rtl/proc_DE2_115.v` | Topo da placa: botões, displays e LEDs |
+| Placa | `debounce` | `rtl/debounce.v` | Sincronizador e filtro do botão (2^20 ciclos a 50 MHz, cerca de 21 ms) |
+| Placa | `display5` | `rtl/display5.v` | Mostra um número de 16 bits com sinal em 5 displays |
+| Placa | `decimal16_dabble` | `rtl/decimal16_dabble.v` | Binário para BCD pelo algoritmo double dabble |
+| Placa | `dig7` | `rtl/dig7.v` | Dígito BCD para 7 segmentos |
+| Sistema | `sys_prot` | `rtl/sys_prot.v` | Protótipo do sistema: liga o processador à ROM e à RAM |
+| Sistema | `rom` | `rtl/rom.v` | Memória de programa, 16 palavras de 8 bits, lida de `program/programa.txt`. Leitura assíncrona |
+| Sistema | `ram` | `rtl/ram.v` | Memória de dados, 16 palavras de 16 bits, iniciada com `program/ram.txt`. Leitura assíncrona, escrita na borda do clock |
+| Processador | `proc_core` | `rtl/proc_core.v` | O processador (CPU), sem memória: liga PC, decodificador, flags, ULA e acumulador |
+| Processador | `pc_counter` | `rtl/pc_counter.v` | Contador de programa de 4 bits, com carga para salto |
+| Processador | `instr_dec` | `rtl/instr_dec.v` | Decodificador: transforma o opcode de 4 bits em `op_ula`, `we` e `ld` |
+| Processador | `flags_acc` | `rtl/flags_acc.v` | Flags sobre o `acc`: `zero`, `neg`, `par` e `div0`. Só o `zero` é usado hoje |
+| Processador | `ula16s` | `rtl/ula16s.v` | ULA de 16 bits com sinal |
+| Processador | `acumulador` | `rtl/acumulador.v` | Registrador de 16 bits com sinal e reset síncrono |
 
 Todos os sinais do caminho de dados são declarados `signed`. Basta um barramento sem sinal numa expressão para a conta inteira virar sem sinal, por isso a regra é manter tudo com sinal.
 
@@ -184,8 +227,24 @@ fpga.json   mapeamento de pinos da DE2-115
 port_CycloneV_acc.spf   projeto da AURORA
 ```
 
+Todo módulo em `rtl/` começa com um cabeçalho em inglês, numa caixa de 78 colunas:
+
+```verilog
+// ======================================================================== //
+// Module Name: pc_counter
+// Author:      Arthur Araújo Martins
+// Date:        2026-11-09
+//
+// Description: 4-bit program counter. Increments on every clock or loads
+//              target when load = 1 (jump). Synchronous reset.
+// ======================================================================== //
+```
+
+`Date` é a data em que o arquivo foi criado. Os comentários dentro do código ficam em português.
+
 ## Estado atual
 
 - O `flags_acc` também calcula `neg`, `par` e `div0`, mas nenhuma instrução usa esses flags ainda. O lint avisa que estão sem uso e a síntese os remove.
 - A divisão por zero não é tratada pela ULA. O flag `div0` detecta o caso, mas não está ligado a nada.
-- As bancadas em `tb/` e o `proc_placa_tb.v` da raiz instanciam o módulo `proc_placa`, de uma versão anterior, e precisam ser adaptadas para o `proc_DE2_115`. O projeto não tem testbench configurado.
+- O programa não tem acesso a entrada e saída: nenhuma instrução lê os botões ou as chaves, nem escreve nos displays ou nos LEDs. Para o `sys_prot` virar um microcontrolador, o caminho mais simples é mapear entrada e saída em endereços da RAM, sem mudar o `proc_core`.
+- As bancadas em `tb/` e o `proc_placa_tb.v` da raiz instanciam o módulo `proc_placa`, de uma versão anterior, e precisam ser adaptadas. Com a separação, dá para testar o `proc_core` sozinho, com o testbench fazendo o papel das memórias. O projeto não tem testbench configurado.

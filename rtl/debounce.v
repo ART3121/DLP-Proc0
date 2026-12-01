@@ -1,14 +1,20 @@
-// Anti-trepidacao para um botao KEY do DE2-115 (apertado = 0).
+// ======================================================================== //
+// Module Name: debounce
+// Author:      Luciano Manhães de Andrade
+// Date:        2026-11-09
 //
-// A saida 'stb_clk' e o nivel do botao ja limpo: 1 enquanto esta apertado. A
-// borda de subida dele acontece UMA vez por aperto, e por isso ele pode ser o
-// clock de um circuito que anda um passo por aperto.
-//
-// Dois estagios, os dois no clock de 50 MHz da placa:
-//   1. sincronizador: dois flip-flops, porque o botao muda a qualquer instante
-//   2. filtro: so aceita o novo nivel se ele ficar parado por 2^N ciclos
-//
-// Com N = 20: 2^20 / 50 MHz = 21 ms. A trepidacao de um botao dura poucos ms.
+// Description: Debouncer for a DE2-115 KEY button (pressed = 0).
+//              Output 'stb_clk' is the clean button level: 1 while
+//              pressed. Its rising edge happens ONCE per press, so it can
+//              clock a circuit that advances one step per press.
+//              Two stages, both on the board's 50 MHz clock:
+//                1. synchronizer: two flip-flops, since the button can
+//                   change at any time
+//                2. filter: only accepts the new level if it stays stable
+//                   for 2^N cycles
+//              With N = 20: 2^20 / 50 MHz = 21 ms. Button bounce lasts a
+//              few ms.
+// ======================================================================== //
 module debounce #(parameter N = 20) (
     input      clk,          // CLOCK_50
     input      key_n,        // KEY, ativo em 0

@@ -1,3 +1,11 @@
+// ======================================================================== //
+// Module Name: pc_counter
+// Author:      Arthur Araújo Martins
+// Date:        2026-11-09
+//
+// Description: 4-bit program counter. Increments on every clock or loads
+//              target when load = 1 (jump). Synchronous reset.
+// ======================================================================== //
 module pc_counter(
     input             clk, rst, load,
     input       [3:0] target,

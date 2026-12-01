@@ -1,9 +1,17 @@
-// Quebra um numero de 0 a 65535 em 5 digitos decimais, pelo "double dabble":
-// desloca um bit por vez para a esquerda e, antes de cada deslocamento, soma 3
-// em todo digito que valer 5 ou mais. So usa comparacao e soma: 201 elementos
-// logicos no circuito inteiro, contra 1135 com / e %.
-// O "for" nao e um laco que roda no tempo: o sintetizador o desenrola em 16
-// copias do mesmo pedaco de circuito, uma para cada bit.
+// ======================================================================== //
+// Module Name: decimal16_dabble
+// Author:      Arthur Araújo Martins
+// Date:        2026-11-09
+//
+// Description: Splits a number from 0 to 65535 into 5 decimal digits using
+//              "double dabble": shifts one bit at a time to the left and,
+//              before each shift, adds 3 to every digit that is 5 or more.
+//              Uses only comparison and addition: 201 logic elements for
+//              the whole circuit, versus 1135 with / and %.
+//              The "for" is not a loop that runs over time: the
+//              synthesizer unrolls it into 16 copies of the same piece of
+//              circuit, one per bit.
+// ======================================================================== //
 module decimal16_dabble (
     input [15:0] m,
     output [3:0] d0, d1, d2, d3, d4

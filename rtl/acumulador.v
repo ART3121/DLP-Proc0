@@ -1,3 +1,11 @@
+// ======================================================================== //
+// Module Name: acumulador
+// Author:      Arthur Araújo Martins
+// Date:        2026-11-09
+//
+// Description: 16-bit signed register that holds the accumulator (acc).
+//              Synchronous reset.
+// ======================================================================== //
 module acumulador (
     input                    clk,
     input                    rst,

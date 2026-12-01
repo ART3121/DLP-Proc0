@@ -1,4 +1,12 @@
-// um digito BCD (0 a 9) para os 7 segmentos do DE2-115 (acende com 0)
+// ======================================================================== //
+// Module Name: dig7
+// Author:      Arthur Araújo Martins
+// Date:        2026-11-09
+//
+// Description: One BCD digit (0 to 9) to a DE2-115 seven-segment display
+//              (a segment lights up with 0). Outside 0 to 9, all segments
+//              are off.
+// ======================================================================== //
 module dig7 (
     input       [3:0] d,
      output reg [6:0] seg

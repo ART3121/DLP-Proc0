@@ -1,6 +1,13 @@
-// Um numero de 16 bits com sinal nos 5 displays: e o mostra16 da aula 8
-// transformado em peca. A entrada agora e um barramento qualquer (n), e nao
-// mais as chaves; o sinal sai em 'neg', para cada um ligar onde quiser.
+// ======================================================================== //
+// Module Name: display5
+// Author:      Luciano Manhães de Andrade Filho
+// Date:        2026-11-09
+//
+// Description: A 16-bit signed number on 5 seven-segment displays: the
+//              mostra16 from lesson 8 turned into a reusable block. The
+//              input is any bus (n) instead of the switches; the sign goes
+//              out on 'neg', to be wired wherever needed.
+// ======================================================================== //
 module display5 (
     input  signed [15:0] n,
     output        [ 6:0] HEX0, HEX1, HEX2, HEX3, HEX4,

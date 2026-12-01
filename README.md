@@ -6,27 +6,35 @@ Processador de acumulador de 16 bits escrito do zero em Verilog na disciplina de
 
 Tem um único registrador visível, o acumulador (`acc`). Toda operação da ULA usa o `acc` como primeiro operando e uma posição da RAM como segundo, e o resultado volta para o `acc`. Cada instrução executa em um ciclo de clock.
 
+Controle:
+
 ```
-            +-----------+   instr[8:0]
-  PC  ----> |   ROM     |----------------+------------------+
- (4 bits)   |  16 x 9   |                |                  |
-  ^         +-----------+         addr [3:0]          op [6:4], wr [7]
-  |                                      |                  |
-  |  jmp [8], alvo = addr                v                  v
-  +---------------------------    +-----------+  b   +-----------+
-                                  |   RAM     |----->|   ULA     |---> acc
-                         acc ---->|  16 x 16  |      |  16 bits  |      |
-                                  +-----------+  a   |  c/ sinal |      |
-                                                ---->+-----------+      |
-                                                |                       |
-                                                +-----------------------+
+  PC --> ROM --+-- opcode [7:4] --> instr_dec --+--> ld     : PC carrega addr (salto)
+               |                        ^       +--> we     : escreve o acc na RAM
+               |                        |       +--> op_ula : operação da ULA
+               |                       zero
+               |                        |
+               |            acc --> flags_acc
+               |
+               +-- addr [3:0] --> endereço da RAM e alvo do salto no PC
+```
+
+Dados:
+
+```
+  RAM[addr] --b--+
+                 +--> ULA --> acumulador --+--> acc
+        acc --a--+                         |
+                                           +--> RAM[addr] (quando we = 1)
 ```
 
 | Módulo | Arquivo | Função |
 |---|---|---|
-| `proc_prot` | `rtl/proc_prot.v` | O processador: liga PC, ROM, RAM, ULA e acumulador |
-| `pc_counter2` | `rtl/pc_counter2.v` | Contador de programa de 4 bits, com carga para salto |
-| `rom` | `rtl/rom.v` | Memória de programa, 16 palavras de 9 bits, lida de `program/programa.txt` |
+| `proc_prot` | `rtl/proc_prot.v` | O processador: liga PC, ROM, decodificador, flags, RAM, ULA e acumulador |
+| `pc_counter` | `rtl/pc_counter.v` | Contador de programa de 4 bits, com carga para salto |
+| `rom` | `rtl/rom.v` | Memória de programa, 16 palavras de 8 bits, lida de `program/programa.txt` |
+| `instr_dec` | `rtl/instr_dec.v` | Decodificador: transforma o opcode de 4 bits em `op_ula`, `we` e `ld` |
+| `flags_acc` | `rtl/flags_acc.v` | Flags sobre o `acc`: `zero`, `neg`, `par` e `div0`. Só o `zero` é usado hoje |
 | `ram` | `rtl/ram.v` | Memória de dados, 16 palavras de 16 bits, iniciada com `program/ram.txt`. Leitura assíncrona, escrita na borda do clock |
 | `ula16s` | `rtl/ula16s.v` | ULA de 16 bits com sinal |
 | `acumulador` | `rtl/acumulador.v` | Registrador de 16 bits com sinal e reset síncrono |
@@ -35,31 +43,36 @@ Tem um único registrador visível, o acumulador (`acc`). Toda operação da ULA
 | `display5` | `rtl/display5.v` | Mostra um número de 16 bits com sinal em 5 displays |
 | `decimal16_dabble` | `rtl/decimal16_dabble.v` | Binário para BCD pelo algoritmo double dabble |
 | `dig7` | `rtl/dig7.v` | Dígito BCD para 7 segmentos |
-| `flags_acc` | `rtl/flags_acc.v` | Flags `zero`, `par` e `div0` (ainda não ligado ao processador) |
 
 Todos os sinais do caminho de dados são declarados `signed`. Basta um barramento sem sinal numa expressão para a conta inteira virar sem sinal, por isso a regra é manter tudo com sinal.
 
 ## Formato da instrução
 
-Cada instrução tem 9 bits. Não há decodificador: os bits da palavra vão direto para os sinais de controle.
+Cada instrução tem 8 bits: um opcode de 4 bits e um endereço de 4 bits.
 
 ```
-  8     7     6  5  4    3  2  1  0
-+-----+-----+---------+------------+
-| jmp | wr  |   op    |    addr    |
-+-----+-----+---------+------------+
+  7  6  5  4    3  2  1  0
++------------+------------+
+|   opcode   |    addr    |
++------------+------------+
 ```
 
 | Campo | Bits | Significado |
 |---|---|---|
-| `jmp` | 8 | 1 carrega `addr` no PC (salto) |
-| `wr` | 7 | 1 escreve o `acc` em `RAM[addr]` |
-| `op` | 6:4 | Operação da ULA |
+| `opcode` | 7:4 | Qual instrução executar, decodificado pelo `instr_dec` |
 | `addr` | 3:0 | Endereço da RAM, ou destino do salto |
 
-Operações da ULA (`op`):
+O `instr_dec` transforma o opcode em uma palavra de controle de 5 bits, `{ld, we, op_ula}`:
 
-| `op` | Nome | Resultado |
+| Sinal | Bits | Significado |
+|---|---|---|
+| `ld` | 4 | 1 carrega `addr` no PC (salto) |
+| `we` | 3 | 1 escreve o `acc` em `RAM[addr]` |
+| `op_ula` | 2:0 | Operação da ULA |
+
+Operações da ULA (`op_ula`):
+
+| `op_ula` | Nome | Resultado |
 |---|---|---|
 | `000` | ADD | `acc + RAM[addr]` |
 | `001` | SUB | `acc - RAM[addr]` |
@@ -70,21 +83,49 @@ Operações da ULA (`op`):
 
 ## Conjunto de instruções
 
-O montador (`program/montador.py`) reconhece estes mnemônicos:
+O montador (`program/montador.py`) reconhece estes mnemônicos. Os opcodes têm que bater com os `define` de `rtl/instr_dec.v`.
 
-| Instrução | Código | Efeito |
-|---|---|---|
-| `ADD a` | `00000 aaaa` | `acc = acc + mem[a]` |
-| `SUB a` | `00001 aaaa` | `acc = acc - mem[a]` |
-| `MLT a` | `00010 aaaa` | `acc = acc * mem[a]` |
-| `DIV a` | `00011 aaaa` | `acc = acc / mem[a]` |
-| `LOD a` | `00100 aaaa` | `acc = mem[a]` |
-| `NOP` | `00101 0000` | não faz nada |
-| `SET a` | `01101 aaaa` | `mem[a] = acc` |
-| `JMP a` | `10101 aaaa` | `pc = a` |
-| `HLT` | `10101 pppp` | salta para a própria linha e fica parado |
+| Instrução | Opcode | `{ld, we, op_ula}` | Efeito |
+|---|---|---|---|
+| `ADD a` | `0000` | `0 0 000` | `acc = acc + mem[a]` |
+| `SUB a` | `0001` | `0 0 001` | `acc = acc - mem[a]` |
+| `MLT a` | `0010` | `0 0 010` | `acc = acc * mem[a]` |
+| `DIV a` | `0011` | `0 0 011` | `acc = acc / mem[a]` |
+| `LOD a` | `0100` | `0 0 100` | `acc = mem[a]` |
+| `NOP` | `0101` | `0 0 101` | não faz nada |
+| `SET a` | `0110` | `0 1 101` | `mem[a] = acc` |
+| `JMP a` | `0111` | `1 0 101` | `pc = a` |
+| `JIZ a` | `1000` | `zero 0 101` | `pc = a` se `acc == 0` |
+| `JNZ a` | `1001` | `~zero 0 101` | `pc = a` se `acc != 0` |
+| `HLT` | `1010` | `1 0 101` | salta para a própria linha e fica parado |
 
-`SET`, `JMP` e `HLT` usam a operação NOP da ULA para o acumulador não mudar.
+Os opcodes `1011` a `1111` não são usados e o decodificador os trata como NOP. `SET`, os saltos e `HLT` usam a operação NOP da ULA para o acumulador não mudar.
+
+## Saltos condicionais
+
+`JIZ` e `JNZ` não fazem conta nem mexem no `acc`: só escolhem a próxima linha. O PC tem duas opções, `pc + 1` ou `addr`, e o sinal `ld` escolhe entre elas. Nas instruções comuns o `ld` é fixo em 0, no `JMP` e no `HLT` é fixo em 1, e nos saltos condicionais ele é o próprio flag `zero` do `flags_acc` (ou o inverso dele), que muda conforme o valor do `acc` naquele ciclo.
+
+O teste olha o `acc` deixado pela instrução anterior. Para comparar dois valores, subtraia um do outro antes do salto: `x - y` dá zero exatamente quando `x == y`.
+
+Qualquer programa pode ser escrito com um só dos dois, mais `JMP`. Ter os dois economiza esse `JMP`. Escolha pela situação em que o programa deve desviar:
+
+- `JNZ`: repetir enquanto o `acc` não zerou. Fica no fim do laço e aponta para trás, como um `do while`.
+- `JIZ`: desviar quando o `acc` zerou. Fica no começo do laço ou num `if`, e aponta para frente.
+
+```asm
+; do { acc--; } while (acc != 0);
+LOD 0      ; 0: acc = mem[0]
+SUB 1      ; 1: acc = acc - mem[1]
+JNZ 1      ; 2: ainda não zerou? volta
+HLT        ; 3
+
+; while (acc != 0) { acc--; }
+LOD 0      ; 0: acc = mem[0]
+JIZ 4      ; 1: já começa em zero? pula o laço
+SUB 1      ; 2: acc = acc - mem[1]
+JNZ 2      ; 3: ainda não zerou? volta
+HLT        ; 4
+```
 
 ## Escrevendo um programa
 
@@ -102,11 +143,13 @@ O montador (`program/montador.py`) reconhece estes mnemônicos:
    python3 program/montador.py program/soma.asm -o program/programa.txt
    ```
 
-   O montador gera os 9 bits de cada instrução, comenta cada linha com o que ela faz e completa a ROM com NOP até 16 linhas. Não edite `programa.txt` à mão: edite o `.asm` e monte de novo.
+   O montador gera os 8 bits de cada instrução, comenta cada linha com o que ela faz e completa a ROM com NOP até 16 linhas. Não edite `programa.txt` à mão: edite o `.asm` e monte de novo. Se mudar um opcode no `instr_dec.v`, mude no montador e remonte o programa.
 
 3. Coloque os dados iniciais em `program/ram.txt`, uma palavra de 16 bits em binário por linha.
 
 Com `mem[0] = 3`, o exemplo acima carrega 3 e soma 3 a cada volta do laço: o `acc` passa por 3, 6, 9, 12 e assim por diante. O aperto em que executa o `JMP` não muda o `acc`.
+
+O `program/t8_teste_JZN.asm` usa o `JNZ` para somar `mem[0] + (mem[0] - 1) + ... + 1` em `mem[2]`. Com `mem[0] = 5`, `mem[1] = 1` e `mem[2] = 0`, ele para no `HLT` da linha 8 com `acc = 15`.
 
 ## Na placa DE2-115
 
@@ -118,13 +161,13 @@ Com `mem[0] = 3`, o exemplo acima carrega 3 e soma 3 a cada volta do laço: o `a
 | `LEDG[7]` | Sinal do `acc` (aceso = negativo) |
 | `LEDG[0]` | Nível do botão `KEY[0]` já filtrado |
 | `HEX7`, `HEX6` | PC em decimal (0 a 15) |
-| `LEDR` | Palavra da instrução atual |
+| `LEDR[7:0]` | Palavra da instrução atual (`LEDR[7:4]` é o opcode) |
 
 O botão é o clock do processador. O `debounce` garante uma única borda de subida por aperto, mesmo com a trepidação do contato.
 
 ## Projeto na AURORA
 
-O arquivo de projeto é `port_CycloneV_acc.spf`, com topo em `rtl/proc_DE2_115.v`. O `fpga.json` liga as portas do topo aos pinos da DE2-115. Abrindo a pasta na AURORA dá para fazer lint, síntese e simular na placa virtual.
+O arquivo de projeto é `port_CycloneV_acc.spf`, com topo em `rtl/proc_DE2_115.v`. O `fpga.json` liga as portas do topo aos pinos da DE2-115. Abrindo a pasta na AURORA dá para fazer lint, síntese e simular na placa virtual. Todo arquivo novo em `rtl/` precisa ser adicionado ao projeto, senão a elaboração falha com `Unknown module type`.
 
 As memórias são carregadas com `$readmemb` usando caminhos relativos (`program/programa.txt` e `program/ram.txt`), então a simulação precisa rodar a partir da raiz do repositório.
 
@@ -143,7 +186,6 @@ port_CycloneV_acc.spf   projeto da AURORA
 
 ## Estado atual
 
-- `rtl/control_unit.v` é o começo de uma unidade de controle com opcode de 4 bits e instrução de parada. Ainda não compila (usa `opcode`, mas a porta se chama `op`, e o caso `4'b0101` aparece duas vezes) e não está ligado ao processador.
-- Não existe salto condicional ainda. O `flags_acc` já calcula a flag `zero`, mas não está ligado.
-- As bancadas em `tb/` e o `proc_placa_tb.v` da raiz instanciam o módulo `proc_placa`, de uma versão anterior, e precisam ser adaptadas para o `proc_DE2_115`.
-- A divisão por zero não é tratada pela ULA.
+- O `flags_acc` também calcula `neg`, `par` e `div0`, mas nenhuma instrução usa esses flags ainda. O lint avisa que estão sem uso e a síntese os remove.
+- A divisão por zero não é tratada pela ULA. O flag `div0` detecta o caso, mas não está ligado a nada.
+- As bancadas em `tb/` e o `proc_placa_tb.v` da raiz instanciam o módulo `proc_placa`, de uma versão anterior, e precisam ser adaptadas para o `proc_DE2_115`. O projeto não tem testbench configurado.

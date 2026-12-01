@@ -4,8 +4,10 @@
 // Date:        2026-11-24
 //
 // Description: Instruction decoder. Turns the 4-bit opcode into the
-//              control word {ld, we, op_ula}. For the conditional jumps
-//              (JIZ, JNZ), ld comes from the zero flag.
+//              control word {imm, ld, we, op_ula}. For the conditional
+//              jumps (JIZ, JNZ), ld comes from the zero flag. imm = 1
+//              (LDI, ADI) makes ALU operand B the sign-extended 4-bit
+//              field of the instruction instead of the RAM data.
 //              Opcodes must match program/montador.py.
 // ======================================================================== //
 `define ADD                     4'b0000
@@ -19,34 +21,38 @@
 `define JIZ                     4'b1000
 `define JNZ                     4'b1001
 `define HLT                     4'b1010
+`define LDI                     4'b1011
+`define ADI                     4'b1100
 
 module instr_dec(
     input   [3:0] opcode,
     input         zero,         
-    output        we,ld,
+    output        we,ld,imm,
     output  [2:0] op_ula
 );
-reg [4:0] data;
-
+    
+    reg [5:0] data;
 always @(*)begin
     case(opcode)
-        `ADD: data = 5'b00000; // ADD
-        `SUB: data = 5'b00001; // SUB
-        `MUL: data = 5'b00010; // MLT
-        `DIV: data = 5'b00011; // DIV
-        `LOD: data = 5'b00100; // LOD
-        `NOP: data = 5'b00101; // NOP
-        `SET: data = 5'b01101; // SET
-        `JMP: data = 5'b10101; // JMP
-        `JIZ: data = { zero, 4'b0101}; // salta se acc == 0
-        `JNZ: data = {~zero, 4'b0101}; // salta se acc != 0
-        `HLT: data = 5'b10101; // HLT
-        default: data = 5'b00101;
+        `ADD: data = 6'b000000; // ADD
+        `SUB: data = 6'b000001; // SUB
+        `MUL: data = 6'b000010; // MLT
+        `DIV: data = 6'b000011; // DIV
+        `LOD: data = 6'b000100; // LOD
+        `NOP: data = 6'b000101; // NOP
+        `SET: data = 6'b001101; // SET
+        `JMP: data = 6'b010101; // JMP
+        `JIZ: data = {1'b0, zero, 4'b0101}; // salta se acc == 0
+        `JNZ: data = {1'b0,~zero, 4'b0101}; // salta se acc != 0
+        `HLT: data = 6'b010101; // HLT
+        `LDI: data = 6'b100100; // LDI
+        `ADI: data = 6'b100000; // ADI
+        default: data = 6'b000101;
     endcase
 end
 
-assign op_ula = data[2:0];
-assign we = data[3];
-assign ld = data[4];
-
+    assign imm    = data[5];
+    assign we     = data[3];    
+    assign ld     = data[4];
+    assign op_ula = data[2:0];
 endmodule

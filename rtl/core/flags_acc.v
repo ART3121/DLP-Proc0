@@ -10,8 +10,8 @@
 // ======================================================================== //
 module flags_acc (
     input signed [15:0] acc,
-    input signed [15:0] sram_out,
-    input        [ 2:0] op_ula,
+    input signed [15:0] op_b,
+    input        [ 2:0] op_alu,
     output              zero,
     output              neg,
     output              par,
@@ -21,6 +21,6 @@ module flags_acc (
     assign zero = (acc == 16'sd0);
     assign neg  = acc[15];
     assign par  = ~acc[0];
-    assign div0 = (op_ula == 3'b011) && (sram_out == 16'sd0);
+    assign div0 = (op_alu == 3'b011) && (op_b == 16'sd0);
 
 endmodule

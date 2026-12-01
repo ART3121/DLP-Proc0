@@ -83,7 +83,7 @@ A arquitetura é Harvard: a memória de programa e a de dados são separadas, ca
 | `clk`, `rst` | entrada | 1 | Clock e reset síncrono |
 | `addr_rom` | saída | 4 | Endereço da instrução (o PC) |
 | `data_rom` | entrada | 8 | Instrução lida da ROM |
-| `addr_ram` | saída | 4 | Endereço do operando, campo `addr` da instrução |
+| `addr_ram` | saída | 4 | Endereço do operando: o `operand` da instrução |
 | `we_ram` | saída | 1 | Escreve o `acc` em `RAM[addr_ram]` |
 | `sram_out` | entrada | 16 | Operando lido da RAM |
 | `acc_out` | saída | 16 | O acumulador, também o dado escrito na RAM |
@@ -101,15 +101,17 @@ O `sys_prot` está em `rtl/sys/sys_prot.v`, junto com as duas memórias:
 
 ![Esquemático RTL de proc_core](docs/rtl/proc_core.png)
 
-Tem um único registrador visível, o acumulador (`acc`). Toda operação da ULA usa o `acc` como primeiro operando e uma posição da RAM como segundo, e o resultado volta para o `acc`. Cada instrução executa em um ciclo de clock.
+Tem um único registrador visível, o acumulador (`acc`). Toda operação da ULA usa o `acc` como primeiro operando e o `op_b` como segundo, e o resultado volta para o `acc`. O `op_b` é uma posição da RAM ou, nas instruções com imediato, o valor escrito na própria instrução. Cada instrução executa em um ciclo de clock.
 
-No esquemático, o `data_rom` (embaixo, à esquerda) é separado em dois campos. Os bits 7:4 são o opcode e vão para o decodificador `u_dec`. Os bits 3:0 são o endereço, que sai em `addr_ram` e também chega ao `target` do `PC`, para os saltos. O `u_dec` gera três sinais: `ld` (`load_pc`) para o `PC`, `we` para a saída `we_ram` e `op_ula` (`opcode_alu`) para a ULA e para o `u_flags`. A ULA (`ula0`) recebe `acc_out` e `sram_out`, e o resultado (`rslt`) entra no `acc_reg`, cuja saída volta para a ULA, para o `u_flags` e para a porta `acc_out`. Do `u_flags`, só o `zero` volta para o `u_dec` (`flag_zero`); as saídas `neg`, `par` e `div0` ficam soltas.
+No esquemático, o `data_rom` (embaixo, à esquerda) é separado em dois campos. Os bits 7:4 são o opcode e vão para o decodificador `u_dec`. Os bits 3:0 são o `operand` da instrução, que tem três destinos: sai em `addr_ram`, chega ao `target` do `PC` para os saltos e, estendido para 16 bits, entra na entrada `1` do multiplexador `op_b`. A extensão de sinal aparece como a barra que junta o bit 3 (repetido nos bits 15:4) com os bits 3:0. A entrada `0` do multiplexador é o `sram_out`.
+
+O `u_dec` gera quatro sinais: `ld` (`load_pc`) para o `PC`, `we` para a saída `we_ram`, `imm` para o seletor do multiplexador e `op_ula` (`opcode_alu`) para a ULA e para o `u_flags`. A ULA (`ula0`) recebe `acc_out` e `op_b`, e o resultado (`rslt`) entra no `acc_reg`, cuja saída volta para a ULA, para o `u_flags` e para a porta `acc_out`. O `u_flags` também recebe o `op_b`, para o `div0` olhar o operando que a ULA realmente usa. Do `u_flags`, só o `zero` volta para o `u_dec` (`flag_zero`); as saídas `neg`, `par` e `div0` ficam soltas.
 
 | Módulo | Arquivo | Função |
 |---|---|---|
 | `proc_core` | `rtl/core/proc_core.v` | O processador: liga os módulos abaixo |
 | `pc_counter` | `rtl/core/pc_counter.v` | Contador de programa de 4 bits, com carga para salto |
-| `instr_dec` | `rtl/core/instr_dec.v` | Decodificador: transforma o opcode de 4 bits em `op_ula`, `we` e `ld` |
+| `instr_dec` | `rtl/core/instr_dec.v` | Decodificador: transforma o opcode de 4 bits em `imm`, `ld`, `we` e `op_ula` |
 | `flags_acc` | `rtl/core/flags_acc.v` | Flags sobre o `acc`: `zero`, `neg`, `par` e `div0`. Só o `zero` é usado |
 | `ula16s` | `rtl/core/ula16s.v` | ULA de 16 bits com sinal |
 | `acumulador` | `rtl/core/acumulador.v` | Registrador de 16 bits com sinal e reset síncrono |
@@ -118,60 +120,96 @@ Todos os sinais do caminho de dados são declarados `signed`. Basta um barrament
 
 ### Operações da ULA
 
-A ULA calcula soma, subtração, multiplicação e divisão ao mesmo tempo, e um multiplexador escolhe um dos resultados conforme o `op_ula`.
+A ULA calcula soma, subtração, multiplicação e divisão ao mesmo tempo, e um multiplexador escolhe um dos resultados conforme o `op_ula`. Ela não sabe de onde vem o `b`: quem escolhe entre RAM e imediato é o multiplexador `op_b`, no `proc_core`.
 
 | `op_ula` | Nome | Resultado |
 |---|---|---|
-| `000` | ADD | `acc + RAM[addr]` |
-| `001` | SUB | `acc - RAM[addr]` |
-| `010` | MUL | `acc * RAM[addr]` (16 bits menos significativos) |
-| `011` | DIV | `acc / RAM[addr]` |
-| `100` | LOAD | `RAM[addr]` |
+| `000` | ADD | `acc + b` |
+| `001` | SUB | `acc - b` |
+| `010` | MUL | `acc * b` (16 bits menos significativos) |
+| `011` | DIV | `acc / b` |
+| `100` | LOAD | `b` |
 | `101` | NOP | `acc` (não muda) |
 
 ## Formato da instrução
 
-Cada instrução tem 8 bits: um opcode de 4 bits e um endereço de 4 bits.
+Cada instrução tem 8 bits: um `opcode` de 4 bits e um `operand` de 4 bits.
 
 ```
   7  6  5  4    3  2  1  0
 +------------+------------+
-|   opcode   |    addr    |
+|   opcode   |  operand   |
 +------------+------------+
 ```
 
 | Campo | Bits | Significado |
 |---|---|---|
 | `opcode` | 7:4 | Qual instrução executar, decodificado pelo `instr_dec` |
-| `addr` | 3:0 | Endereço da RAM, ou destino do salto |
+| `operand` | 3:0 | Endereço da RAM (0 a 15), destino do salto (0 a 15) ou imediato (-8 a 7), conforme a instrução |
 
-O `instr_dec` transforma o opcode em uma palavra de controle de 5 bits, `{ld, we, op_ula}`:
+O `operand` sai sempre para a RAM, para o PC e para o multiplexador do operando B. Quem decide qual desses usos vale é o decodificador.
+
+O `instr_dec` transforma o opcode em uma palavra de controle de 6 bits, `{imm, ld, we, op_ula}`. Essa palavra é interna: a instrução continua com 8 bits.
 
 | Sinal | Bits | Significado |
 |---|---|---|
-| `ld` | 4 | 1 carrega `addr` no PC (salto) |
-| `we` | 3 | 1 escreve o `acc` em `RAM[addr]` |
+| `imm` | 5 | 1 faz o operando B da ULA ser o `operand` estendido para 16 bits, e não a RAM |
+| `ld` | 4 | 1 carrega o `operand` no PC (salto) |
+| `we` | 3 | 1 escreve o `acc` em `RAM[operand]` |
 | `op_ula` | 2:0 | Operação da ULA |
 
 ## Conjunto de instruções
 
 O montador (`program/montador.py`) reconhece estes mnemônicos. Os opcodes têm que bater com os `define` de `rtl/core/instr_dec.v`.
 
-| Instrução | Opcode | `{ld, we, op_ula}` | Efeito |
+| Instrução | Opcode | `{imm, ld, we, op_ula}` | Efeito |
 |---|---|---|---|
-| `ADD a` | `0000` | `0 0 000` | `acc = acc + mem[a]` |
-| `SUB a` | `0001` | `0 0 001` | `acc = acc - mem[a]` |
-| `MLT a` | `0010` | `0 0 010` | `acc = acc * mem[a]` |
-| `DIV a` | `0011` | `0 0 011` | `acc = acc / mem[a]` |
-| `LOD a` | `0100` | `0 0 100` | `acc = mem[a]` |
-| `NOP` | `0101` | `0 0 101` | não faz nada |
-| `SET a` | `0110` | `0 1 101` | `mem[a] = acc` |
-| `JMP a` | `0111` | `1 0 101` | `pc = a` |
-| `JIZ a` | `1000` | `zero 0 101` | `pc = a` se `acc == 0` |
-| `JNZ a` | `1001` | `~zero 0 101` | `pc = a` se `acc != 0` |
-| `HLT` | `1010` | `1 0 101` | salta para a própria linha e fica parado |
+| `ADD a` | `0000` | `0 0 0 000` | `acc = acc + mem[a]` |
+| `SUB a` | `0001` | `0 0 0 001` | `acc = acc - mem[a]` |
+| `MLT a` | `0010` | `0 0 0 010` | `acc = acc * mem[a]` |
+| `DIV a` | `0011` | `0 0 0 011` | `acc = acc / mem[a]` |
+| `LOD a` | `0100` | `0 0 0 100` | `acc = mem[a]` |
+| `NOP` | `0101` | `0 0 0 101` | não faz nada |
+| `SET a` | `0110` | `0 0 1 101` | `mem[a] = acc` |
+| `JMP a` | `0111` | `0 1 0 101` | `pc = a` |
+| `JIZ a` | `1000` | `0 zero 0 101` | `pc = a` se `acc == 0` |
+| `JNZ a` | `1001` | `0 ~zero 0 101` | `pc = a` se `acc != 0` |
+| `HLT` | `1010` | `0 1 0 101` | salta para a própria linha e fica parado |
+| `LDI k` | `1011` | `1 0 0 100` | `acc = k` |
+| `ADI k` | `1100` | `1 0 0 000` | `acc = acc + k` |
 
-Os opcodes `1011` a `1111` não são usados e o decodificador os trata como NOP. `SET`, os saltos e `HLT` usam a operação NOP da ULA para o acumulador não mudar.
+Os opcodes `1101` a `1111` não são usados e o decodificador os trata como NOP. `SET`, os saltos e `HLT` usam a operação NOP da ULA para o acumulador não mudar.
+
+## Imediatos
+
+`LDI` e `ADI` usam o `operand` da instrução como o próprio valor, e não como endereço. Comparando lado a lado, `LDI` e `LOD` só diferem no bit `imm`, e `ADI` e `ADD` também: a operação da ULA é a mesma, e muda só a origem do operando B.
+
+| Instrução | Efeito | O `operand` é |
+|---|---|---|
+| `LOD 5` | `acc = mem[5]` | um endereço |
+| `LDI 5` | `acc = 5` | o valor |
+
+O imediato tem sinal, de -8 a 7, em complemento de dois. O `proc_core` o estende para 16 bits repetindo o bit 3 (`{{12{k[3]}}, k}`), então `ADI -1` decrementa o `acc`, e não existe instrução de subtração com imediato. O montador recusa valores fora desse intervalo e codifica os negativos em 4 bits (`-1` sai `1111`).
+
+Com os imediatos, o programa cria as próprias constantes e inicializa as próprias variáveis, e o `ram.txt` fica só com as entradas. A soma `n + (n-1) + ... + 1` do `t8_teste_JZN.asm` precisa só de `mem[0] = n`:
+
+```asm
+LDI 0      ; 0: acc = 0
+SET 2      ; 1: soma = 0
+LOD 2      ; 2: laço: acc = soma
+ADD 0      ; 3: acc = soma + n
+SET 2      ; 4: soma = acc
+LOD 0      ; 5: acc = n
+ADI -1     ; 6: acc = n - 1
+SET 0      ; 7: n = acc
+JNZ 2      ; 8: n != 0? volta para o laço
+LOD 2      ; 9: acc = soma
+HLT        ; 10
+```
+
+Com `mem[0] = 5`, ele para no `HLT` da linha 10 com `acc = 15`, qualquer que seja o valor inicial de `mem[2]`.
+
+Para constantes fora de -8 a 7, guarde o valor na RAM pelo `ram.txt` e use as instruções com endereço, ou monte o valor com várias instruções (por exemplo, `LDI 7`, `ADI 7`, `ADI 7` dá 21).
 
 ## Saltos condicionais
 
@@ -187,21 +225,21 @@ Qualquer programa pode ser escrito com um só dos dois, mais `JMP`. Ter os dois 
 ```asm
 ; do { acc--; } while (acc != 0);
 LOD 0      ; 0: acc = mem[0]
-SUB 1      ; 1: acc = acc - mem[1]
+ADI -1     ; 1: acc = acc - 1
 JNZ 1      ; 2: ainda não zerou? volta
 HLT        ; 3
 
 ; while (acc != 0) { acc--; }
 LOD 0      ; 0: acc = mem[0]
 JIZ 4      ; 1: já começa em zero? pula o laço
-SUB 1      ; 2: acc = acc - mem[1]
+ADI -1     ; 2: acc = acc - 1
 JNZ 2      ; 3: ainda não zerou? volta
 HLT        ; 4
 ```
 
 ## Escrevendo um programa
 
-1. Escreva o programa em assembly, um comando por linha, com endereços em decimal de 0 a 15. Comentários começam com `;`, `#` ou `//`.
+1. Escreva o programa em assembly, um comando por linha, com endereços em decimal de 0 a 15 e imediatos de -8 a 7. Comentários começam com `;`, `#` ou `//`.
 
    ```asm
    LOD 0      ; acc = mem[0]
@@ -217,7 +255,7 @@ HLT        ; 4
 
    O montador gera os 8 bits de cada instrução, comenta cada linha com o que ela faz e completa a ROM com NOP até 16 linhas. Não edite `programa.txt` à mão: edite o `.asm` e monte de novo. Se mudar um opcode no `rtl/core/instr_dec.v`, mude no montador e remonte o programa.
 
-3. Coloque os dados iniciais em `program/ram.txt`, uma palavra de 16 bits em binário por linha.
+3. Coloque os dados iniciais em `program/ram.txt`, uma palavra de 16 bits em binário por linha. Constantes de -8 a 7 e valores iniciais de variáveis não precisam ir para lá: o programa cria esses valores com `LDI` e `SET` (ver [Imediatos](#imediatos)).
 
 Com `mem[0] = 3`, o exemplo acima carrega 3 e soma 3 a cada volta do laço: o `acc` passa por 3, 6, 9, 12 e assim por diante. O aperto em que executa o `JMP` não muda o `acc`.
 

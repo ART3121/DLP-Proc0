@@ -1,20 +1,20 @@
-// Gerado por montador.py a partir de t8_teste_JIN_JZN.asm. Nao edite: edite o .asm.
-// Uma instrucao por linha, 8 bits: opcode (4 bits) | addr (4 bits).
+// Gerado por montador.py a partir de t8_teste_JZN.asm. Nao edite: edite o .asm.
+// Uma instrucao por linha, 8 bits: opcode (4 bits) | campo (4 bits, endereco ou imediato).
 //
 //op addr    linha  instrucao  o que faz
-01000010   // 0     LOD 2      acc = mem[2]
-00000000   // 1     ADD 0      acc = acc + mem[0]
-01100010   // 2     SET 2      mem[2] = acc
-01000000   // 3     LOD 0      acc = mem[0]
-00010001   // 4     SUB 1      acc = acc - mem[1]
-01100000   // 5     SET 0      mem[0] = acc
-10000000   // 6     JIN 0      pc = 0 se acc != 0
-01000010   // 7     LOD 2      acc = mem[2]
-10101000   // 8     HLT        para (pc = 8)
-01010000   // 9     NOP        (preenchimento)
-01010000   // 10    NOP        (preenchimento)
-01010000   // 11    NOP        (preenchimento)
-01010000   // 12    NOP        (preenchimento)
-01010000   // 13    NOP        (preenchimento)
-01010000   // 14    NOP        (preenchimento)
+10110101   // 0     LDI 5      acc = 5
+01100000   // 1     SET 0      mem[0] = acc
+10110100   // 2     LDI 4      acc = 4
+01100001   // 3     SET 1      mem[1] = acc
+10110001   // 4     LDI 1      acc = 1
+01101111   // 5     SET 15     mem[15] = acc
+01000000   // 6     LOD 0      acc = mem[0]
+00000001   // 7     ADD 1      acc = acc + mem[1]
+01100000   // 8     SET 0      mem[0] = acc
+01000001   // 9     LOD 1      acc = mem[1]
+00011111   // 10    SUB 15     acc = acc - mem[15]
+01100001   // 11    SET 1      mem[1] = acc
+10010110   // 12    JNZ 6      pc = 6 se acc != 0
+01000000   // 13    LOD 0      acc = mem[0]
+10101110   // 14    HLT        para (pc = 14)
 01010000   // 15    NOP        (preenchimento)

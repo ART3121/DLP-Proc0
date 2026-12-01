@@ -9,15 +9,15 @@
 module sys_prot (
     input                    clk,
     input                    rst,
-    output     signed [15:0] acc_out,
-    output             [7:0] instr,
-    output             [3:0] addr_rom
+    output     signed [31:0] acc_out,
+    output             [15:0] instr,
+    output             [7:0] addr_rom
  );
 
 // Auxiliar Wires
-    wire signed [15:0] sram_out;
-    wire         [7:0] data_rom;
-    wire         [3:0] addr_ram;
+    wire signed [31:0] sram_out;
+    wire        [15:0] data_rom;
+    wire         [7:0] addr_ram;
     wire               we_ram;
 
 // Instances

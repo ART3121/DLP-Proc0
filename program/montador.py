@@ -9,25 +9,30 @@ Comentarios comecam com ';', '#' ou '//'. Linhas em branco sao ignoradas.
     ADI -1     ; acc = acc - 1
     JMP 1      ; volta para a linha 1
 
-Cada instrucao vira uma palavra de 8 bits: opcode (4 bits) + operand (4 bits).
+Cada instrucao vira uma palavra de 16 bits: opcode (8 bits) + operand (8 bits).
 O opcode e decodificado em hardware por rtl/core/instr_dec.v, que gera
 imm (operando B da ULA vem do operand), op_ula, we (escrita na RAM) e ld
 (carga do PC).
 
-    ADD 0000   SUB 0001   MLT 0010   DIV 0011   LOD 0100
-    NOP 0101   SET 0110   JMP 0111   JIZ 1000   JNZ 1001
-    HLT 1010   LDI 1011   ADI 1100
+    Opcode em hex, em grupos pelo digito de cima:
+    0x0X ULA com memoria:  ADD 00  SUB 01  MLT 02  DIV 03  LOD 04  NOP 05
+                           AND 06  OR 07   XOR 08  NOT 09
+    0x1X ULA com imediato: ADI 10  LDI 14
+    0x2X saltos:           JMP 20  JIZ 21  JNZ 22  HLT 2F
+    0x3X memoria:          SET 30
     JIZ addr    = salta para addr se acc == 0
     JNZ addr    = salta para addr se acc != 0
     HLT         = salto para a propria linha (sem addr)
-    NOP         sem addr (sai 0000)
-    LDI k       = acc = k        (imediato com sinal, -8 a 7)
-    ADI k       = acc = acc + k  (imediato com sinal, -8 a 7)
+    NOP         sem addr (sai 00000000)
+    NOT         sem addr: acc = ~acc
+    LDI k       = acc = k        (imediato com sinal, -128 a 127)
+    ADI k       = acc = acc + k  (imediato com sinal, -128 a 127)
 
-O operand e um endereco de 0 a 15, ou, no LDI e no ADI, um imediato de -8 a 7
-em complemento de dois (-1 sai 1111). O hardware estende o sinal para 16 bits.
+O operand e um endereco de 0 a 255, ou, no LDI e no ADI, um imediato de -128
+a 127 em complemento de dois (-1 sai 11111111). O hardware estende o sinal
+para 32 bits.
 
-A ROM tem 16 linhas: o que sobrar e preenchido com NOP.
+A ROM tem 256 linhas: o que sobrar e preenchido com NOP.
 
 Uso:
     python3 montador.py programa.asm              -> programa.txt na mesma pasta
@@ -39,27 +44,33 @@ import re
 import sys
 from pathlib import Path
 
-# Tem que bater com o case de rtl/core/instr_dec.v
+# Tem que bater com os define de rtl/core/instr_dec.v. Grupos pelo digito de
+# cima: 0x0X ULA com memoria, 0x1X ULA com imediato, 0x2X saltos, 0x3X escrita
+# na memoria. Nos grupos 0 e 1, o digito de baixo e a operacao da ULA.
 OPCODES = {
-    "ADD": "0000",
-    "SUB": "0001",
-    "MLT": "0010",
-    "DIV": "0011",
-    "LOD": "0100",
-    "NOP": "0101",
-    "SET": "0110",
-    "JMP": "0111",
-    "JIZ": "1000",
-    "JNZ": "1001",
-    "HLT": "1010",
-    "LDI": "1011",
-    "ADI": "1100",
+    "ADD": 0x00,
+    "SUB": 0x01,
+    "MLT": 0x02,
+    "DIV": 0x03,
+    "LOD": 0x04,
+    "NOP": 0x05,
+    "AND": 0x06,
+    "OR":  0x07,
+    "XOR": 0x08,
+    "NOT": 0x09,
+    "ADI": 0x10,
+    "LDI": 0x14,
+    "JMP": 0x20,
+    "JIZ": 0x21,
+    "JNZ": 0x22,
+    "HLT": 0x2F,
+    "SET": 0x30,
 }
-SEM_ADDR = {"NOP", "HLT"}      # nao recebem addr
+SEM_ADDR = {"NOP", "HLT", "NOT"}   # nao recebem addr
 IMEDIATO = {"LDI", "ADI"}      # o operand e um valor com sinal, nao um endereco
-LINHAS_ROM = 16
-ADDR_MAX = 15
-IMM_MIN, IMM_MAX = -8, 7
+LINHAS_ROM = 256
+ADDR_MAX = 255
+IMM_MIN, IMM_MAX = -128, 127
 
 DESCRICAO = {
     "ADD": "acc = acc + mem[{a}]",
@@ -68,6 +79,10 @@ DESCRICAO = {
     "DIV": "acc = acc / mem[{a}]",
     "LOD": "acc = mem[{a}]",
     "NOP": "nao faz nada",
+    "AND": "acc = acc & mem[{a}]",
+    "OR":  "acc = acc | mem[{a}]",
+    "XOR": "acc = acc ^ mem[{a}]",
+    "NOT": "acc = ~acc (inverte os bits)",
     "SET": "mem[{a}] = acc",
     "JMP": "pc = {a}",
     "JIZ": "pc = {a} se acc == 0",
@@ -87,7 +102,7 @@ def tira_comentario(linha):
 
 
 def monta(texto, nome="entrada"):
-    """Devolve a lista de (palavra de 8 bits, texto da instrucao, descricao)."""
+    """Devolve a lista de (palavra de 16 bits, texto da instrucao, descricao)."""
     saida = []
     erros = []
     for num, linha in enumerate(texto.splitlines(), start=1):
@@ -131,8 +146,8 @@ def monta(texto, nome="entrada"):
             erros.append(f"{onde}: HLT na linha {pc}, a ROM so vai ate {ADDR_MAX}")
             continue
 
-        # & 0xF: complemento de dois em 4 bits (-1 vira 1111); nao muda 0 a 15
-        palavra = OPCODES[mnem] + format(addr & 0xF, "04b")
+        # & 0xFF: complemento de dois em 8 bits (-1 vira 11111111); nao muda 0 a 255
+        palavra = format(OPCODES[mnem], "08b") + format(addr & 0xFF, "08b")
         texto_instr = mnem if mnem in SEM_ADDR else f"{mnem} {addr}"
         descricao = DESCRICAO[mnem].format(a=addr)
         if mnem == "ADI" and addr < 0:
@@ -145,16 +160,16 @@ def monta(texto, nome="entrada"):
         raise ErroMontagem("\n".join(erros))
 
     while len(saida) < LINHAS_ROM:
-        saida.append((OPCODES["NOP"] + "0000", "NOP", "(preenchimento)"))
+        saida.append((format(OPCODES["NOP"], "08b") + "00000000", "NOP", "(preenchimento)"))
     return saida
 
 
 def formata(instrucoes, origem):
     linhas = [
         f"// Gerado por montador.py a partir de {origem}. Nao edite: edite o .asm.",
-        "// Uma instrucao por linha, 8 bits: opcode (4 bits) | operand (4 bits, endereco ou imediato).",
+        "// Uma instrucao por linha, 16 bits: opcode (8 bits) | operand (8 bits, endereco ou imediato).",
         "//",
-        "//op addr    linha  instrucao  o que faz",
+        "//opcode operand      linha  instrucao  o que faz",
     ]
     for pc, (palavra, instr, desc) in enumerate(instrucoes):
         linhas.append(f"{palavra}   // {pc:<5d} {instr:<10s} {desc}")
@@ -162,7 +177,7 @@ def formata(instrucoes, origem):
 
 
 def main():
-    p = argparse.ArgumentParser(description="Monta um .asm no programa.txt da ROM (8 bits por linha).")
+    p = argparse.ArgumentParser(description="Monta um .asm no programa.txt da ROM (16 bits por linha).")
     p.add_argument("entrada", type=Path, help="arquivo .asm ou .txt")
     p.add_argument("-o", "--saida", type=Path,
                    help="arquivo de saida (padrao: programa.txt na pasta da entrada)")
@@ -185,7 +200,8 @@ def main():
     saida.write_text(formata(instrucoes, a.entrada.name), encoding="utf-8")
     print(f"{a.entrada} -> {saida}")
     for pc, (palavra, instr, _) in enumerate(instrucoes):
-        print(f"  {pc:2d}  {palavra}  {instr}")
+        if instr != "NOP" or pc < len(instrucoes) and any(i[1] != "NOP" for i in instrucoes[pc:]):
+            print(f"  {pc:3d}  {palavra[:8]}_{palavra[8:]}  {instr}")
 
 
 if __name__ == "__main__":

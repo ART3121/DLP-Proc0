@@ -2,7 +2,7 @@
   "metadata": {
     "projectName": "DLP-Proc0",
     "createdAt": "2026-10-13T13:57:31.955Z",
-    "lastModified": "2026-12-01T13:28:15.884Z",
+    "lastModified": "2026-12-01T20:01:33.751Z",
     "computerName": "DESKTOP-84DOCI2",
     "appVersion": "lace 0.7.0",
     "projectPath": "/home/aaraujo/Projetos/DLP-Proc0"
@@ -55,8 +55,8 @@
         "isTopLevel": false
       },
       {
-        "name": "ula16s.v",
-        "path": "rtl/core/ula16s.v",
+        "name": "ula32s.v",
+        "path": "rtl/core/ula32s.v",
         "isTopLevel": false
       },
       {
@@ -82,6 +82,16 @@
       {
         "name": "proc_core.v",
         "path": "rtl/core/proc_core.v",
+        "isTopLevel": false
+      },
+      {
+        "name": "display_acc32.v",
+        "path": "rtl/board/display_acc32.v",
+        "isTopLevel": false
+      },
+      {
+        "name": "hex7.v",
+        "path": "rtl/board/hex7.v",
         "isTopLevel": false
       }
     ],

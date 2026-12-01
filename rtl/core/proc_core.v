@@ -9,40 +9,41 @@
 //              data written to the RAM is acc_out itself. Harvard
 //              architecture: instruction and data in the same cycle, so
 //              both memories need asynchronous read (single cycle).
-//              ALU operand B (op_b) is the RAM data, or, when the decoder
-//              sets imm (LDI, ADI), the instruction's 4-bit field
-//              sign-extended to 16 bits.
+//              Instruction: 16 bits, opcode [15:8] | operand [7:0].
+//              Data path: 32 bits. ALU operand B (op_b) is the RAM data,
+//              or, when the decoder sets imm (LDI, ADI), the 8-bit
+//              operand sign-extended to 32 bits.
 // ======================================================================== //
 module proc_core (
     input                     clk,
     input                     rst,
-    output              [3:0] addr_rom,
-    input               [7:0] data_rom,
-    output              [3:0] addr_ram,
+    output              [7:0] addr_rom,
+    input              [15:0] data_rom,
+    output              [7:0] addr_ram,
     output                    we_ram,
-    input       signed [15:0] sram_out,
-    output      signed [15:0] acc_out
+    input       signed [31:0] sram_out,
+    output      signed [31:0] acc_out
 );
 
 //  Decoder Output
-    wire  [3:0] opcode;
+    wire  [7:0] opcode;
     wire        load_pc;
-    wire  [2:0] opcode_alu;
+    wire  [3:0] opcode_alu;
     wire        imm;        
-    wire  [3:0] operand;
+    wire  [7:0] operand;
 
-    assign opcode   = data_rom [7:4];
-    assign addr_ram = data_rom [3:0];
+    assign opcode   = data_rom [15:8];
+    assign addr_ram = data_rom [7:0];
     assign operand  = addr_ram;
 
 // Auxiliar Wires
-    wire signed [15:0] rslt;
-    wire signed [15:0] imm_ext;
-    wire signed [15:0] op_b;
+    wire signed [31:0] rslt;
+    wire signed [31:0] imm_ext;
+    wire signed [31:0] op_b;
 
 // ALU Operand B: RAM or sign-extended immediate
 
-    assign imm_ext = {{12{operand[3]}},operand};
+    assign imm_ext = {{24{operand[7]}}, operand};
     assign op_b    = imm ? imm_ext : sram_out;
 
 // Flags
@@ -66,7 +67,7 @@ module proc_core (
         .load(load_pc)
     );
 
-    ula16s ula0 (
+    ula32s ula0 (
         .acc_out(acc_out),
         .op_b(op_b),
         .opcode(opcode_alu),

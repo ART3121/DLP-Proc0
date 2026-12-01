@@ -2,7 +2,7 @@
 
 Sistema com um processador de acumulador de 16 bits, escrito do zero em Verilog na disciplina de Dispositivos Lógicos Programáveis (DLP). O projeto é feito na AURORA e roda na placa **DE2-115**. O programa avança uma instrução a cada aperto de botão, e o valor do acumulador aparece em decimal nos displays de 7 segmentos.
 
-As figuras deste README foram exportadas do RTL viewer da AURORA a partir do código atual. Ver [Esquemáticos](#esquemáticos) para gerar de novo.
+As figuras deste README são prints do RTL viewer da AURORA (`aurora synth --open`) a partir do código atual. Ver [Esquemáticos](#esquemáticos) para gerar de novo.
 
 ## Hierarquia
 
@@ -46,7 +46,7 @@ proc_DE2_115            topo da placa: botões, displays e LEDs
 
 ## Placa: `proc_DE2_115`
 
-![Esquemático RTL de proc_DE2_115](docs/rtl/proc_DE2_115.svg)
+![Esquemático RTL de proc_DE2_115](docs/rtl/proc_DE2_115.png)
 
 Embaixo, à esquerda, o `KEY` é separado em dois bits. O `KEY[0]` entra no `debounce` (`circ_db`), cuja saída `stb_clk` é o clock do `sys` e também vai para `LEDG[0]`. O `KEY[1]` passa pelo inversor e vira o `rst`. O `acc_out` sobe para o `display5` (`u_display`), que acende `HEX0` a `HEX4`, e o `neg` dele vai para `LEDG[7]`; os bits 6:1 do `LEDG` recebem a constante `6'h0`. A instrução (`instr`) ocupa `LEDR[7:0]`, e `LEDR[17:8]` recebe `10'h0`. Embaixo, à direita, o PC é separado em dezena e unidade: os dois comparadores `≥` testam `pc >= 10`, a subtração faz `pc - 10`, e os dois multiplexadores escolhem os dígitos que vão para os `dig7` de `HEX6` e `HEX7`.
 
@@ -64,7 +64,7 @@ O botão é o clock do processador. O `debounce` sincroniza o botão com os 50 M
 
 ## Sistema: `sys_prot`
 
-![Esquemático RTL de sys_prot](docs/rtl/sys_prot.svg)
+![Esquemático RTL de sys_prot](docs/rtl/sys_prot.png)
 
 O processador (`u_core`) fica à esquerda, a ROM (`u_rom`) em cima e a RAM (`u_ram`) embaixo. O `addr_rom` sai do processador, entra na ROM e também sai do sistema; a instrução volta pelo `data_rom` e sai em `instr`. O `addr_ram` e o `we_ram` vão para a RAM, e o `data_out` dela volta como `sram_out`. O `acc_out` é ao mesmo tempo a saída do sistema e o `data_in` da RAM: o único dado que o processador escreve na memória é o acumulador.
 
@@ -89,7 +89,7 @@ As duas memórias têm leitura assíncrona: a instrução e o operando chegam no
 
 ## Processador: `proc_core`
 
-![Esquemático RTL de proc_core](docs/rtl/proc_core.svg)
+![Esquemático RTL de proc_core](docs/rtl/proc_core.png)
 
 Tem um único registrador visível, o acumulador (`acc`). Toda operação da ULA usa o `acc` como primeiro operando e uma posição da RAM como segundo, e o resultado volta para o `acc`. Cada instrução executa em um ciclo de clock.
 
@@ -228,13 +228,13 @@ A pasta `.aurora8/` é gerada pela AURORA a cada compilação e está no `.gitig
 
 ### Esquemáticos
 
-As figuras em `docs/rtl/` foram exportadas pelo botão "Exportar SVG" do RTL viewer. Depois de mudar o RTL, abra o viewer com `aurora synth --open`, entre em cada módulo (dois cliques na instância: `sys` e depois `u_core`), exporte e salve por cima do arquivo de mesmo nome em `docs/rtl/`:
+As figuras em `docs/rtl/` são prints do RTL viewer, com os painéis de hierarquia e de detalhes fechados. Depois de mudar o RTL, abra o viewer com `aurora synth --open`, entre em cada módulo (dois cliques na instância: `sys` e depois `u_core`), tire o print e salve por cima do arquivo de mesmo nome em `docs/rtl/`:
 
 | Figura | Módulo no viewer |
 |---|---|
-| `docs/rtl/proc_DE2_115.svg` | topo |
-| `docs/rtl/sys_prot.svg` | `sys` |
-| `docs/rtl/proc_core.svg` | `sys` > `u_core` |
+| `docs/rtl/proc_DE2_115.png` | topo |
+| `docs/rtl/sys_prot.png` | `sys` |
+| `docs/rtl/proc_core.png` | `sys` > `u_core` |
 
 ## Estrutura
 

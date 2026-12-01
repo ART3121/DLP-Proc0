@@ -6,7 +6,7 @@ As figuras deste README são prints do RTL viewer da AURORA (`aurora synth --ope
 
 ## Hierarquia
 
-O projeto separa o processador das memórias e da placa, em três níveis:
+O projeto separa o processador das memórias e da placa, em três níveis. Cada nível tem sua pasta em `rtl/`: `board/` para a placa, `sys/` para o sistema e `core/` para o processador.
 
 ```
 proc_DE2_115            topo da placa: botões, displays e LEDs
@@ -62,6 +62,14 @@ Embaixo, à esquerda, o `KEY` é separado em dois bits. O `KEY[0]` entra no `deb
 
 O botão é o clock do processador. O `debounce` sincroniza o botão com os 50 MHz da placa e só aceita um nível novo depois de 2^20 ciclos parados (cerca de 21 ms), o que garante uma única borda de subida por aperto, mesmo com a trepidação do contato.
 
+| Módulo | Arquivo | Função |
+|---|---|---|
+| `proc_DE2_115` | `rtl/board/proc_DE2_115.v` | Topo da placa: liga o `sys_prot` aos botões, displays e LEDs |
+| `debounce` | `rtl/board/debounce.v` | Sincronizador e filtro do botão `KEY[0]` |
+| `display5` | `rtl/board/display5.v` | Número de 16 bits com sinal em 5 displays |
+| `decimal16_dabble` | `rtl/board/decimal16_dabble.v` | Binário para BCD pelo algoritmo double dabble |
+| `dig7` | `rtl/board/dig7.v` | Dígito BCD para 7 segmentos |
+
 ## Sistema: `sys_prot`
 
 ![Esquemático RTL de sys_prot](docs/rtl/sys_prot.png)
@@ -82,10 +90,12 @@ A arquitetura é Harvard: a memória de programa e a de dados são separadas, ca
 
 As duas memórias têm leitura assíncrona: a instrução e o operando chegam no mesmo ciclo em que o endereço muda. Com memória de leitura síncrona, como a memória de bloco da FPGA, o processador precisaria de mais de um ciclo por instrução.
 
+O `sys_prot` está em `rtl/sys/sys_prot.v`, junto com as duas memórias:
+
 | Memória | Arquivo | Tamanho | Conteúdo inicial |
 |---|---|---|---|
-| `rom` | `rtl/rom.v` | 16 palavras de 8 bits | `program/programa.txt`, gerado pelo montador |
-| `ram` | `rtl/ram.v` | 16 palavras de 16 bits | `program/ram.txt`. Escrita na borda de subida do clock quando `we = 1` |
+| `rom` | `rtl/sys/rom.v` | 16 palavras de 8 bits | `program/programa.txt`, gerado pelo montador |
+| `ram` | `rtl/sys/ram.v` | 16 palavras de 16 bits | `program/ram.txt`. Escrita na borda de subida do clock quando `we = 1` |
 
 ## Processador: `proc_core`
 
@@ -97,11 +107,12 @@ No esquemático, o `data_rom` (embaixo, à esquerda) é separado em dois campos.
 
 | Módulo | Arquivo | Função |
 |---|---|---|
-| `pc_counter` | `rtl/pc_counter.v` | Contador de programa de 4 bits, com carga para salto |
-| `instr_dec` | `rtl/instr_dec.v` | Decodificador: transforma o opcode de 4 bits em `op_ula`, `we` e `ld` |
-| `flags_acc` | `rtl/flags_acc.v` | Flags sobre o `acc`: `zero`, `neg`, `par` e `div0`. Só o `zero` é usado |
-| `ula16s` | `rtl/ula16s.v` | ULA de 16 bits com sinal |
-| `acumulador` | `rtl/acumulador.v` | Registrador de 16 bits com sinal e reset síncrono |
+| `proc_core` | `rtl/core/proc_core.v` | O processador: liga os módulos abaixo |
+| `pc_counter` | `rtl/core/pc_counter.v` | Contador de programa de 4 bits, com carga para salto |
+| `instr_dec` | `rtl/core/instr_dec.v` | Decodificador: transforma o opcode de 4 bits em `op_ula`, `we` e `ld` |
+| `flags_acc` | `rtl/core/flags_acc.v` | Flags sobre o `acc`: `zero`, `neg`, `par` e `div0`. Só o `zero` é usado |
+| `ula16s` | `rtl/core/ula16s.v` | ULA de 16 bits com sinal |
+| `acumulador` | `rtl/core/acumulador.v` | Registrador de 16 bits com sinal e reset síncrono |
 
 Todos os sinais do caminho de dados são declarados `signed`. Basta um barramento sem sinal numa expressão para a conta inteira virar sem sinal, por isso a regra é manter tudo com sinal.
 
@@ -144,7 +155,7 @@ O `instr_dec` transforma o opcode em uma palavra de controle de 5 bits, `{ld, we
 
 ## Conjunto de instruções
 
-O montador (`program/montador.py`) reconhece estes mnemônicos. Os opcodes têm que bater com os `define` de `rtl/instr_dec.v`.
+O montador (`program/montador.py`) reconhece estes mnemônicos. Os opcodes têm que bater com os `define` de `rtl/core/instr_dec.v`.
 
 | Instrução | Opcode | `{ld, we, op_ula}` | Efeito |
 |---|---|---|---|
@@ -204,7 +215,7 @@ HLT        ; 4
    python3 program/montador.py program/soma.asm -o program/programa.txt
    ```
 
-   O montador gera os 8 bits de cada instrução, comenta cada linha com o que ela faz e completa a ROM com NOP até 16 linhas. Não edite `programa.txt` à mão: edite o `.asm` e monte de novo. Se mudar um opcode no `instr_dec.v`, mude no montador e remonte o programa.
+   O montador gera os 8 bits de cada instrução, comenta cada linha com o que ela faz e completa a ROM com NOP até 16 linhas. Não edite `programa.txt` à mão: edite o `.asm` e monte de novo. Se mudar um opcode no `rtl/core/instr_dec.v`, mude no montador e remonte o programa.
 
 3. Coloque os dados iniciais em `program/ram.txt`, uma palavra de 16 bits em binário por linha.
 
@@ -214,7 +225,7 @@ O `program/t8_teste_JZN.asm` usa o `JNZ` para somar `mem[0] + (mem[0] - 1) + ...
 
 ## Projeto na AURORA
 
-O arquivo de projeto é `port_CycloneV_acc.spf`, com topo em `rtl/proc_DE2_115.v`. O `fpga.json` liga as portas do topo aos pinos da DE2-115. Todo arquivo novo em `rtl/` precisa ser adicionado ao projeto (`aurora add`), senão a elaboração falha com `Unknown module type`.
+O arquivo de projeto é `DLP-Proc0.spf`, com topo em `rtl/board/proc_DE2_115.v`. O `fpga.json` liga as portas do topo aos pinos da DE2-115. Todo arquivo novo em `rtl/` precisa ser adicionado ao projeto (`aurora add`), senão a elaboração falha com `Unknown module type`.
 
 | Comando | O que faz |
 |---|---|
@@ -240,18 +251,21 @@ As figuras em `docs/rtl/` são prints do RTL viewer, com os painéis de hierarqu
 
 ```
 rtl/        módulos Verilog
+  board/    topo da placa, debounce e displays (proc_DE2_115, debounce, display5, decimal16_dabble, dig7)
+  sys/      sistema e memórias (sys_prot, rom, ram)
+  core/     processador (proc_core, pc_counter, instr_dec, flags_acc, ula16s, acumulador)
 program/    montador, programas .asm e as imagens da ROM e da RAM
 docs/rtl/   esquemáticos RTL usados neste README
 tb/         bancadas de teste
 wave/       configurações de visualização de forma de onda
 fpga.json   mapeamento de pinos da DE2-115
-port_CycloneV_acc.spf   projeto da AURORA
+DLP-Proc0.spf   projeto da AURORA
 ```
 
 ## Estado atual
 
 - O `flags_acc` também calcula `neg`, `par` e `div0`, mas nenhuma instrução usa esses flags. O lint avisa que os três estão sem uso no `proc_core`.
 - A divisão por zero não é tratada pela ULA. O flag `div0` detecta o caso, mas não está ligado a nada.
-- O `LEDR` tem 18 bits e a instrução tem 8. O lint avisa da diferença de largura em `proc_DE2_115.v`; os bits de cima ficam em 0.
+- O `LEDR` tem 18 bits e a instrução tem 8. O lint avisa da diferença de largura em `rtl/board/proc_DE2_115.v`; os bits de cima ficam em 0.
 - O programa não tem acesso a entrada e saída: nenhuma instrução lê os botões ou as chaves, nem escreve nos displays ou nos LEDs. Para o `sys_prot` virar um microcontrolador, o caminho mais simples é mapear entrada e saída em endereços da RAM, sem mudar o `proc_core`.
 - As bancadas em `tb/` instanciam o módulo `proc_placa`, de uma versão anterior, e precisam ser adaptadas. Com a separação, dá para testar o `proc_core` sozinho, com o testbench fazendo o papel das memórias. O projeto não tem testbench configurado.

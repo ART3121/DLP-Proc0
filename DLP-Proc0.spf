@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "projectName": "port_CycloneV_acc",
+    "projectName": "DLP-Proc0",
     "createdAt": "2026-10-13T13:57:31.955Z",
     "lastModified": "2026-12-01T13:28:15.884Z",
     "computerName": "DESKTOP-84DOCI2",
@@ -11,77 +11,77 @@
     "basePath": "/home/aaraujo/Projetos/DLP-Proc0",
     "folders": [],
     "processors": [],
-    "topLevelFile": "rtl/proc_DE2_115.v",
+    "topLevelFile": "rtl/board/proc_DE2_115.v",
     "testbenchFile": "",
     "synthesizableFiles": [
       {
         "name": "proc_DE2_115.v",
-        "path": "rtl/proc_DE2_115.v",
+        "path": "rtl/board/proc_DE2_115.v",
         "isTopLevel": true
       },
       {
         "name": "sys_prot.v",
-        "path": "rtl/sys_prot.v",
+        "path": "rtl/sys/sys_prot.v",
         "isTopLevel": false
       },
       {
         "name": "instr_dec.v",
-        "path": "rtl/instr_dec.v",
+        "path": "rtl/core/instr_dec.v",
         "isTopLevel": false
       },
       {
         "name": "acumulador.v",
-        "path": "rtl/acumulador.v",
+        "path": "rtl/core/acumulador.v",
         "isTopLevel": false
       },
       {
         "name": "debounce.v",
-        "path": "rtl/debounce.v",
+        "path": "rtl/board/debounce.v",
         "isTopLevel": false
       },
       {
         "name": "decimal16_dabble.v",
-        "path": "rtl/decimal16_dabble.v",
+        "path": "rtl/board/decimal16_dabble.v",
         "isTopLevel": false
       },
       {
         "name": "dig7.v",
-        "path": "rtl/dig7.v",
+        "path": "rtl/board/dig7.v",
         "isTopLevel": false
       },
       {
         "name": "display5.v",
-        "path": "rtl/display5.v",
+        "path": "rtl/board/display5.v",
         "isTopLevel": false
       },
       {
         "name": "ula16s.v",
-        "path": "rtl/ula16s.v",
+        "path": "rtl/core/ula16s.v",
         "isTopLevel": false
       },
       {
         "name": "rom.v",
-        "path": "rtl/rom.v",
+        "path": "rtl/sys/rom.v",
         "isTopLevel": false
       },
       {
         "name": "ram.v",
-        "path": "rtl/ram.v",
+        "path": "rtl/sys/ram.v",
         "isTopLevel": false
       },
       {
         "name": "pc_counter.v",
-        "path": "rtl/pc_counter.v",
+        "path": "rtl/core/pc_counter.v",
         "isTopLevel": false
       },
       {
         "name": "flags_acc.v",
-        "path": "rtl/flags_acc.v",
+        "path": "rtl/core/flags_acc.v",
         "isTopLevel": false
       },
       {
         "name": "proc_core.v",
-        "path": "rtl/proc_core.v",
+        "path": "rtl/core/proc_core.v",
         "isTopLevel": false
       }
     ],

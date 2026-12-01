@@ -9,7 +9,7 @@ Comentarios comecam com ';', '#' ou '//'. Linhas em branco sao ignoradas.
     JMP 1      ; volta para a linha 1
 
 Cada instrucao vira uma palavra de 8 bits: opcode (4 bits) + addr (4 bits).
-O opcode e decodificado em hardware por rtl/instr_dec.v, que gera
+O opcode e decodificado em hardware por rtl/core/instr_dec.v, que gera
 op_ula, we (escrita na RAM) e ld (carga do PC).
 
     ADD 0000   SUB 0001   MLT 0010   DIV 0011   LOD 0100
@@ -32,7 +32,7 @@ import re
 import sys
 from pathlib import Path
 
-# Tem que bater com o case de rtl/instr_dec.v
+# Tem que bater com o case de rtl/core/instr_dec.v
 OPCODES = {
     "ADD": "0000",
     "SUB": "0001",

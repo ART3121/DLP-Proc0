@@ -2,7 +2,7 @@
 
 Sistema com um processador de acumulador de 16 bits, escrito do zero em Verilog na disciplina de Dispositivos Lógicos Programáveis (DLP). O projeto é feito na AURORA e roda na placa **DE2-115**. O programa avança uma instrução a cada aperto de botão, e o valor do acumulador aparece em decimal nos displays de 7 segmentos.
 
-As figuras deste README são os esquemáticos RTL gerados pela AURORA (`aurora synth --svg`) a partir do código atual. Ver [Esquemáticos](#esquemáticos) para gerar de novo.
+As figuras deste README foram exportadas do RTL viewer da AURORA a partir do código atual. Ver [Esquemáticos](#esquemáticos) para gerar de novo.
 
 ## Hierarquia
 
@@ -32,20 +32,23 @@ proc_DE2_115            topo da placa: botões, displays e LEDs
 
 ### Como ler os esquemáticos
 
-| Forma | Significado |
+| Elemento | Significado |
 |---|---|
-| Octógono | Porta do módulo |
-| Losango | Fio interno com nome |
-| Retângulo com portas | Instância de módulo, ou célula do Yosys (`$add`, `$mux`, `$pmux`, `$dff`, ...) |
-| Elipse | Constante (`4'0001` é 0001 em binário, 4 bits) |
-| Caixa arredondada | Seleção de bits (`7:4 - 3:0` liga os bits 7:4 de um lado aos 3:0 do outro) |
-| `<n>` sobre o fio | Largura do barramento |
+| Etiqueta preta com ponta | Porta do módulo: entradas à esquerda, saídas à direita |
+| Caixa azul | Instância de submódulo: nome da instância em negrito, módulo em azul, pinos listados |
+| Trapézio verde-azulado | Multiplexador, com as entradas `0` e `1` |
+| Círculo | Operador: `-` é aritmética, `≥` é comparação |
+| Triângulo com bolinha | Inversor (NOT) |
+| Etiqueta marrom | Constante (`4'b1010` é 1010 em binário, 4 bits; `10'h0` são 10 bits em 0) |
+| Barra vertical grossa | Junção ou separação de barramento, com os bits de cada fio (`7:4`, `3:0`) |
+| Número sobre um traço no fio | Largura do barramento |
+| Texto cinza sob o fio | Nome da rede |
 
 ## Placa: `proc_DE2_115`
 
 ![Esquemático RTL de proc_DE2_115](docs/rtl/proc_DE2_115.svg)
 
-À esquerda, `KEY[0]` entra no `debounce` (`circ_db`), cuja saída `stb_clk` é o clock do `sys_prot`. `KEY[1]` passa por um `$not` e vira o reset. O `acc_out` vai para o `display5`, e o bit de sinal (`neg`) volta para `LEDG[7]`. No canto superior direito, o PC é separado em dezena e unidade com um `$ge` (PC >= 10), um `$sub` e dois `$mux`, e cada dígito vai para um `dig7`. A instrução sai em `LEDR[7:0]`; os bits 17 a 8 do `LEDR` ficam em 0.
+Embaixo, à esquerda, o `KEY` é separado em dois bits. O `KEY[0]` entra no `debounce` (`circ_db`), cuja saída `stb_clk` é o clock do `sys` e também vai para `LEDG[0]`. O `KEY[1]` passa pelo inversor e vira o `rst`. O `acc_out` sobe para o `display5` (`u_display`), que acende `HEX0` a `HEX4`, e o `neg` dele vai para `LEDG[7]`; os bits 6:1 do `LEDG` recebem a constante `6'h0`. A instrução (`instr`) ocupa `LEDR[7:0]`, e `LEDR[17:8]` recebe `10'h0`. Embaixo, à direita, o PC é separado em dezena e unidade: os dois comparadores `≥` testam `pc >= 10`, a subtração faz `pc - 10`, e os dois multiplexadores escolhem os dígitos que vão para os `dig7` de `HEX6` e `HEX7`.
 
 | Elemento | Uso |
 |---|---|
@@ -63,7 +66,7 @@ O botão é o clock do processador. O `debounce` sincroniza o botão com os 50 M
 
 ![Esquemático RTL de sys_prot](docs/rtl/sys_prot.svg)
 
-O processador (`u_core`) fica no meio, com a RAM (`u_ram`) à esquerda e a ROM (`u_rom`) à direita. O PC sai em `addr_rom`, entra na ROM, e a instrução volta pelo `data_rom`. O operando sai da RAM em `sram_out`. O `acc_out` é ao mesmo tempo a saída do sistema e o `data_in` da RAM: o único dado que o processador escreve na memória é o acumulador.
+O processador (`u_core`) fica à esquerda, a ROM (`u_rom`) em cima e a RAM (`u_ram`) embaixo. O `addr_rom` sai do processador, entra na ROM e também sai do sistema; a instrução volta pelo `data_rom` e sai em `instr`. O `addr_ram` e o `we_ram` vão para a RAM, e o `data_out` dela volta como `sram_out`. O `acc_out` é ao mesmo tempo a saída do sistema e o `data_in` da RAM: o único dado que o processador escreve na memória é o acumulador.
 
 A arquitetura é Harvard: a memória de programa e a de dados são separadas, cada uma com seu barramento. Por isso o `proc_core` tem duas portas de memória, e busca a instrução e lê o operando no mesmo ciclo.
 
@@ -90,7 +93,7 @@ As duas memórias têm leitura assíncrona: a instrução e o operando chegam no
 
 Tem um único registrador visível, o acumulador (`acc`). Toda operação da ULA usa o `acc` como primeiro operando e uma posição da RAM como segundo, e o resultado volta para o `acc`. Cada instrução executa em um ciclo de clock.
 
-No esquemático, o `data_rom` (embaixo, à esquerda) é dividido em dois campos. Os bits 7:4 são o opcode e vão para o decodificador `u_dec`. Os bits 3:0 são o endereço, que sai em `addr_ram` e também chega ao `target` do PC, para os saltos. O `u_dec` gera três sinais: `load_pc` para o PC, `we_ram` para a RAM e `opcode_alu` para a ULA. A ULA (`ula0`) recebe `acc_out` e `sram_out`, e o resultado (`rslt`) entra no `acc_reg`, cuja saída volta para a ULA e para o `u_flags`. Do `u_flags`, só o `flag_zero` volta para o `u_dec`; `flag_neg`, `flag_par` e `flag_div0` não estão ligados a nada.
+No esquemático, o `data_rom` (embaixo, à esquerda) é separado em dois campos. Os bits 7:4 são o opcode e vão para o decodificador `u_dec`. Os bits 3:0 são o endereço, que sai em `addr_ram` e também chega ao `target` do `PC`, para os saltos. O `u_dec` gera três sinais: `ld` (`load_pc`) para o `PC`, `we` para a saída `we_ram` e `op_ula` (`opcode_alu`) para a ULA e para o `u_flags`. A ULA (`ula0`) recebe `acc_out` e `sram_out`, e o resultado (`rslt`) entra no `acc_reg`, cuja saída volta para a ULA, para o `u_flags` e para a porta `acc_out`. Do `u_flags`, só o `zero` volta para o `u_dec` (`flag_zero`); as saídas `neg`, `par` e `div0` ficam soltas.
 
 | Módulo | Arquivo | Função |
 |---|---|---|
@@ -102,23 +105,9 @@ No esquemático, o `data_rom` (embaixo, à esquerda) é dividido em dois campos.
 
 Todos os sinais do caminho de dados são declarados `signed`. Basta um barramento sem sinal numa expressão para a conta inteira virar sem sinal, por isso a regra é manter tudo com sinal.
 
-### Contador de programa: `pc_counter`
+### Operações da ULA
 
-![Esquemático RTL de pc_counter](docs/rtl/pc_counter.svg)
-
-O registrador do PC é o `$dff` à direita. Antes dele há dois `$mux` em sequência: o primeiro escolhe entre `addr + 1` (o `$add`) e `target`, conforme o `load`; o segundo força `0000` quando `rst = 1`. O reset síncrono aparece assim, como um multiplexador antes do flip-flop.
-
-### Decodificador: `instr_dec`
-
-![Esquemático RTL de instr_dec](docs/rtl/instr_dec.svg)
-
-Cada opcode tem um comparador `$eq` (o ADD, `0000`, virou um `$logic_not`). As saídas dos comparadores selecionam uma entrada do `$pmux`, que devolve a palavra de controle de 5 bits `{ld, we, op_ula}`. Quando nenhum compara, sai o valor padrão `00101`, um NOP. O `zero` e o `$not` dele entram direto no `$pmux`, como bit `ld` das entradas do `JIZ` e do `JNZ`.
-
-### ULA: `ula16s`
-
-![Esquemático RTL de ula16s](docs/rtl/ula16s.svg)
-
-A ULA calcula soma, subtração, multiplicação e divisão ao mesmo tempo, em quatro células separadas (`$add`, `$sub`, `$mul`, `$div`), e o `$pmux` escolhe um dos resultados conforme o `op`. O LOAD é o próprio `sram_out` ligado ao `$pmux`, e o NOP é a entrada padrão, `acc_out`.
+A ULA calcula soma, subtração, multiplicação e divisão ao mesmo tempo, e um multiplexador escolhe um dos resultados conforme o `op_ula`.
 
 | `op_ula` | Nome | Resultado |
 |---|---|---|
@@ -231,8 +220,7 @@ O arquivo de projeto é `port_CycloneV_acc.spf`, com topo em `rtl/proc_DE2_115.v
 |---|---|
 | `aurora check` | Elabora o projeto com o Icarus e passa o lint do Verilator |
 | `aurora synth` | Sintetiza com o Yosys e mostra as estatísticas |
-| `aurora synth --open` | Abre o RTL viewer interativo no navegador |
-| `aurora synth --svg --module <módulo>` | Desenha o esquemático de um módulo em SVG |
+| `aurora synth --open` | Abre o RTL viewer no navegador |
 
 As memórias são carregadas com `$readmemb` usando caminhos relativos (`program/programa.txt` e `program/ram.txt`), então a simulação precisa rodar a partir da raiz do repositório.
 
@@ -240,14 +228,13 @@ A pasta `.aurora8/` é gerada pela AURORA a cada compilação e está no `.gitig
 
 ### Esquemáticos
 
-As figuras em `docs/rtl/` são cópias do que a AURORA gera em `.aurora8/Temp/synth/proc_DE2_115/`. Depois de mudar o RTL, gere e copie de novo:
+As figuras em `docs/rtl/` foram exportadas pelo botão "Exportar SVG" do RTL viewer. Depois de mudar o RTL, abra o viewer com `aurora synth --open`, entre em cada módulo (dois cliques na instância: `sys` e depois `u_core`), exporte e salve por cima do arquivo de mesmo nome em `docs/rtl/`:
 
-```sh
-for m in proc_DE2_115 sys_prot proc_core pc_counter instr_dec ula16s; do
-    aurora synth --svg --module $m
-    cp .aurora8/Temp/synth/proc_DE2_115/$m.svg docs/rtl/
-done
-```
+| Figura | Módulo no viewer |
+|---|---|
+| `docs/rtl/proc_DE2_115.svg` | topo |
+| `docs/rtl/sys_prot.svg` | `sys` |
+| `docs/rtl/proc_core.svg` | `sys` > `u_core` |
 
 ## Estrutura
 

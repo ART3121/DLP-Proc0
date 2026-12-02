@@ -10,16 +10,19 @@ Comentarios comecam com ';', '#' ou '//'. Linhas em branco sao ignoradas.
     JMP 1      ; volta para a linha 1
 
 Cada instrucao vira uma palavra de 16 bits: opcode (8 bits) + operand (8 bits).
-O opcode e decodificado em hardware por rtl/core/instr_dec.v, que gera
-imm (operando B da ULA vem do operand), op_ula, we (escrita na RAM) e ld
-(carga do PC).
+O opcode e decodificado em hardware por rtl/core/instr_dec.v, que gera a
+palavra de controle: src_b (operando B da ULA: RAM, imediato ou X), ld
+(carga do PC), we (escrita na RAM), wx (escrita no X), ax (endereco
+X + operand) e op_ula.
 
     Opcode em hex, em grupos pelo digito de cima:
-    0x0X ULA com memoria:  ADD 00  SUB 01  MLT 02  DIV 03  LOD 04  NOP 05
-                           AND 06  OR 07   XOR 08  NOT 09
-    0x1X ULA com imediato: ADI 10  LDI 14
-    0x2X saltos:           JMP 20  JIZ 21  JNZ 22  HLT 2F
-    0x3X memoria:          SET 30
+    0x0X ULA com mem[a]:     ADD 00  SUB 01  MLT 02  DIV 03  LOD 04  NOP 05
+                             AND 06  OR 07   XOR 08  NOT 09
+    0x1X ULA com imediato:   ADI 10  LDI 14
+    0x2X saltos:             JMP 20  JIZ 21  JNZ 22  HLT 2F
+    0x3X copia do acc:       SET 30  STR 31  MVX 32
+    0x4X ULA com mem[X + k]: LDR 44
+    0x5X ULA com o X:        TXA 54
     JIZ addr    = salta para addr se acc == 0
     JNZ addr    = salta para addr se acc != 0
     HLT         = salto para a propria linha (sem addr)
@@ -27,10 +30,15 @@ imm (operando B da ULA vem do operand), op_ula, we (escrita na RAM) e ld
     NOT         sem addr: acc = ~acc
     LDI k       = acc = k        (imediato com sinal, -128 a 127)
     ADI k       = acc = acc + k  (imediato com sinal, -128 a 127)
+    MVX         sem addr: X = acc[7:0]
+    TXA         sem addr: acc = X
+    LDR k       = acc = mem[X + k]  (deslocamento, -128 a 255)
+    STR k       = mem[X + k] = acc  (deslocamento, -128 a 255)
 
-O operand e um endereco de 0 a 255, ou, no LDI e no ADI, um imediato de -128
-a 127 em complemento de dois (-1 sai 11111111). O hardware estende o sinal
-para 32 bits.
+O operand e um endereco de 0 a 255; no LDI e no ADI, um imediato de -128 a
+127 em complemento de dois (-1 sai 11111111), que o hardware estende para 32
+bits; no LDR e no STR, um deslocamento somado ao X. A soma X + k da a volta
+em 256, entao k = -1 e k = 255 sao o mesmo deslocamento (X - 1).
 
 A ROM tem 256 linhas: o que sobrar e preenchido com NOP.
 
@@ -45,8 +53,9 @@ import sys
 from pathlib import Path
 
 # Tem que bater com os define de rtl/core/instr_dec.v. Grupos pelo digito de
-# cima: 0x0X ULA com memoria, 0x1X ULA com imediato, 0x2X saltos, 0x3X escrita
-# na memoria. Nos grupos 0 e 1, o digito de baixo e a operacao da ULA.
+# cima: 0x0X ULA com mem[a], 0x1X ULA com imediato, 0x2X saltos, 0x3X copia do
+# acc (para a memoria ou para o X), 0x4X ULA com mem[X + k], 0x5X ULA com o X.
+# Nos grupos 0, 1, 4 e 5, o digito de baixo e a operacao da ULA.
 OPCODES = {
     "ADD": 0x00,
     "SUB": 0x01,
@@ -65,12 +74,18 @@ OPCODES = {
     "JNZ": 0x22,
     "HLT": 0x2F,
     "SET": 0x30,
+    "STR": 0x31,
+    "MVX": 0x32,
+    "LDR": 0x44,
+    "TXA": 0x54,
 }
-SEM_ADDR = {"NOP", "HLT", "NOT"}   # nao recebem addr
+SEM_ADDR = {"NOP", "HLT", "NOT", "MVX", "TXA"}   # nao recebem addr
 IMEDIATO = {"LDI", "ADI"}      # o operand e um valor com sinal, nao um endereco
+DESLOCAMENTO = {"LDR", "STR"}  # o operand e somado ao X
 LINHAS_ROM = 256
 ADDR_MAX = 255
 IMM_MIN, IMM_MAX = -128, 127
+DESL_MIN, DESL_MAX = -128, 255  # X + k da a volta em 256: -1 e 255 dao X - 1
 
 DESCRICAO = {
     "ADD": "acc = acc + mem[{a}]",
@@ -90,6 +105,10 @@ DESCRICAO = {
     "HLT": "para (pc = {a})",
     "LDI": "acc = {a}",
     "ADI": "acc = acc + {a}",
+    "STR": "mem[{a}] = acc",
+    "MVX": "X = acc[7:0]",
+    "LDR": "acc = mem[{a}]",
+    "TXA": "acc = X",
 }
 
 
@@ -125,7 +144,12 @@ def monta(texto, nome="entrada"):
                 continue
             addr = pc if mnem == "HLT" else 0
         else:
-            o_que = "imediato" if mnem in IMEDIATO else "endereco"
+            if mnem in IMEDIATO:
+                o_que = "imediato"
+            elif mnem in DESLOCAMENTO:
+                o_que = "deslocamento"
+            else:
+                o_que = "endereco"
             if len(args) != 1:
                 erros.append(f"{onde}: {mnem} precisa de exatamente um {o_que}")
                 continue
@@ -137,6 +161,10 @@ def monta(texto, nome="entrada"):
             if mnem in IMEDIATO:
                 if not IMM_MIN <= addr <= IMM_MAX:
                     erros.append(f"{onde}: imediato {addr} fora de {IMM_MIN} a {IMM_MAX}")
+                    continue
+            elif mnem in DESLOCAMENTO:
+                if not DESL_MIN <= addr <= DESL_MAX:
+                    erros.append(f"{onde}: deslocamento {addr} fora de {DESL_MIN} a {DESL_MAX}")
                     continue
             elif not 0 <= addr <= ADDR_MAX:
                 erros.append(f"{onde}: endereco {addr} fora de 0 a {ADDR_MAX}")
@@ -152,6 +180,9 @@ def monta(texto, nome="entrada"):
         descricao = DESCRICAO[mnem].format(a=addr)
         if mnem == "ADI" and addr < 0:
             descricao = f"acc = acc - {-addr}"
+        if mnem in DESLOCAMENTO:
+            desl = f"X + {addr}" if addr >= 0 else f"X - {-addr}"
+            descricao = DESCRICAO[mnem].format(a=desl)
         saida.append((palavra, texto_instr, descricao))
 
     if len(saida) > LINHAS_ROM:

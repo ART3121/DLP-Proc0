@@ -1,8 +1,8 @@
 # DLP-Proc0
 
-Sistema com um processador de acumulador de 32 bits, escrito do zero em Verilog na disciplina de Dispositivos Lógicos Programáveis (DLP). As instruções têm 16 bits, com opcode e operand de 8 bits cada. O projeto é feito na AURORA e roda na placa **DE2-115**. O programa avança uma instrução a cada aperto de botão, e o valor do acumulador aparece em decimal nos displays de 7 segmentos.
+Sistema com um processador de acumulador de 32 bits e um registrador de índice de 8 bits para ponteiros, escrito do zero em Verilog na disciplina de Dispositivos Lógicos Programáveis (DLP). As instruções têm 16 bits, com opcode e operand de 8 bits cada. O projeto é feito na AURORA e roda na placa **DE2-115**. O programa avança uma instrução a cada aperto de botão, e o valor do acumulador aparece em decimal nos displays de 7 segmentos.
 
-As figuras deste README são prints do RTL viewer da AURORA (`aurora synth --open`) a partir do código atual. Ver [Esquemáticos](#esquemáticos) para gerar de novo.
+As figuras deste README são SVGs exportados do RTL viewer da AURORA (`aurora synth --open`), no tema escuro. Ver [Esquemáticos](#esquemáticos) para gerar de novo depois de mudar o RTL.
 
 ## Hierarquia
 
@@ -20,7 +20,10 @@ proc_DE2_115            topo da placa: botões, displays e LEDs
       │    ├── instr_dec   (u_dec)
       │    ├── flags_acc   (u_flags)
       │    ├── ula32s      (ula0)
-      │    └── acumulador  (acc_reg)
+      │    ├── acumulador  (acc_reg)
+      │    ├── reg_X       (addr_reg)
+      │    ├── agu         (u_agu0)
+      │    └── op_b_sel    (mb_sel)
       ├── rom       (u_rom)    memória de programa
       └── ram       (u_ram)    memória de dados
 ```
@@ -33,25 +36,26 @@ proc_DE2_115            topo da placa: botões, displays e LEDs
 
 | Elemento | Significado |
 |---|---|
-| Etiqueta preta com ponta | Porta do módulo: entradas à esquerda, saídas à direita |
-| Caixa azul | Instância de submódulo: nome da instância em negrito, módulo em azul, pinos listados |
-| Trapézio verde-azulado | Multiplexador, com as entradas `0` e `1` |
-| Triângulo com bolinha | Inversor (NOT) |
-| Etiqueta marrom | Constante (`2'b00` são 2 bits em 0; `5'h0` são 5 bits em 0) |
+| Etiqueta cinza com ponta | Porta do módulo: entradas à esquerda, saídas à direita |
+| Caixa azul-escura com borda azul | Instância de submódulo: nome da instância em branco, módulo em azul, pinos listados. A seta no canto é o atalho do viewer para entrar no módulo |
+| Triângulo azul com bolinha | Inversor (NOT) |
+| Etiqueta bege | Constante (`2'b00` são 2 bits em 0; `5'h0` são 5 bits em 0) |
 | Barra vertical grossa | Junção ou separação de barramento, com os bits de cada fio (`15:8`, `7:0`) |
+| Fio grosso | Barramento de mais de um bit; o fio fino tem 1 bit |
 | Número sobre um traço no fio | Largura do barramento |
-| Texto cinza sob o fio | Nome da rede |
+| Ponto no fio | Derivação: a rede segue para mais de um lugar |
+| Texto cinza junto ao fio | Nome da rede |
 
 ## Placa: `proc_DE2_115`
 
-![Esquemático RTL de proc_DE2_115](docs/rtl/proc_DE2_115.png)
+![Esquemático RTL de proc_DE2_115](docs/rtl/proc_DE2_115.svg)
 
 Embaixo, à esquerda, o `KEY` é separado em dois bits. O `KEY[0]` entra no `debounce` (`circ_db`), cuja saída `stb_clk` é o clock do `sys` e também vai para `LEDG[0]`. O `KEY[1]` passa pelo inversor e vira o `rst`. O `acc_out` (32 bits) sobe para o `display_acc32` (`u_display`), que acende `HEX0` a `HEX5`. O `neg` dele vai para `LEDG[7]` e o `ovf` para `LEDG[6]`; os bits 5:1 do `LEDG` recebem a constante `5'h0`. A instrução (`instr`, 16 bits) ocupa `LEDR[15:0]`, e `LEDR[17:16]` recebe `2'b00`. Embaixo, à direita, o PC (8 bits) é separado em dois dígitos hexadecimais: os bits 7:4 vão para o `hex7` do `HEX7` e os bits 3:0 para o do `HEX6`.
 
 | Elemento | Uso |
 |---|---|
 | `KEY[0]` | Clock: cada aperto executa uma instrução |
-| `KEY[1]` + `KEY[0]` | Reset: segure `KEY[1]` e aperte `KEY[0]`. Zera o `acc` e volta o PC para 0 |
+| `KEY[1]` + `KEY[0]` | Reset: segure `KEY[1]` e aperte `KEY[0]`. Zera o `acc` e o `X` e volta o PC para 0 |
 | `HEX5` a `HEX0` | Valor do `acc` em decimal (módulo), 6 dígitos |
 | `LEDG[7]` | Sinal do `acc` (aceso = negativo) |
 | `LEDG[6]` | O `acc` não cabe em 6 dígitos (módulo acima de 999999): os displays mostram só os 6 dígitos de baixo |
@@ -71,7 +75,7 @@ O botão é o clock do processador. O `debounce` sincroniza o botão com os 50 M
 
 ## Sistema: `sys_prot`
 
-![Esquemático RTL de sys_prot](docs/rtl/sys_prot.png)
+![Esquemático RTL de sys_prot](docs/rtl/sys_prot.svg)
 
 O processador (`u_core`) fica à esquerda, a ROM (`u_rom`) em cima e a RAM (`u_ram`) embaixo. O `addr_rom` sai do processador, entra na ROM e também sai do sistema; a instrução volta pelo `data_rom` e sai em `instr`. O `addr_ram` e o `we_ram` vão para a RAM, e o `data_out` dela volta como `sram_out`. O `acc_out` é ao mesmo tempo a saída do sistema e o `data_in` da RAM: o único dado que o processador escreve na memória é o acumulador.
 
@@ -82,7 +86,7 @@ A arquitetura é Harvard: a memória de programa e a de dados são separadas, ca
 | `clk`, `rst` | entrada | 1 | Clock e reset síncrono |
 | `addr_rom` | saída | 8 | Endereço da instrução (o PC) |
 | `data_rom` | entrada | 16 | Instrução lida da ROM |
-| `addr_ram` | saída | 8 | Endereço do operando: o `operand` da instrução |
+| `addr_ram` | saída | 8 | Endereço do operando: o `operand` da instrução, ou `X + operand` no `LDR` e no `STR` |
 | `we_ram` | saída | 1 | Escreve o `acc` em `RAM[addr_ram]` |
 | `sram_out` | entrada | 32 | Operando lido da RAM |
 | `acc_out` | saída | 32 | O acumulador, também o dado escrito na RAM |
@@ -98,28 +102,35 @@ O `sys_prot` está em `rtl/sys/sys_prot.v`, junto com as duas memórias:
 
 ## Processador: `proc_core`
 
-![Esquemático RTL de proc_core](docs/rtl/proc_core.png)
+![Esquemático RTL de proc_core](docs/rtl/proc_core.svg)
 
-Tem um único registrador visível, o acumulador (`acc`), de 32 bits. Toda operação da ULA usa o `acc` como primeiro operando e o `op_b` como segundo, e o resultado volta para o `acc`. O `op_b` é uma posição da RAM ou, nas instruções com imediato, o valor escrito na própria instrução. Cada instrução executa em um ciclo de clock.
+Tem dois registradores visíveis: o acumulador (`acc`), de 32 bits, e o `X`, de 8 bits, que guarda um endereço da RAM (ver [Ponteiros](#ponteiros-o-registrador-x)). Toda operação da ULA usa o `acc` como primeiro operando e o `op_b` como segundo, e o resultado volta para o `acc`. O `op_b` é uma posição da RAM, o valor escrito na própria instrução (imediato) ou o `X`. Cada instrução executa em um ciclo de clock.
 
-No esquemático, o `data_rom` (embaixo, à esquerda) é separado em dois campos. Os bits 15:8 são o opcode e vão para o decodificador `u_dec`. Os bits 7:0 são o `operand` da instrução, que tem três destinos: sai em `addr_ram`, chega ao `target` do `PC` para os saltos e, estendido para 32 bits, entra na entrada `1` do multiplexador. A extensão de sinal aparece como a barra que junta o bit 7 (repetido nos bits 31:8) com os bits 7:0. A entrada `0` do multiplexador é o `sram_out`, e a saída dele é o `op_b`.
+O `data_rom` é separado em dois campos. Os bits 15:8 são o opcode e vão para o decodificador `u_dec`. Os bits 7:0 são o `operand` da instrução, que vai para três lugares: o `target` do `PC` (destino dos saltos), o `u_agu0` (endereço da RAM) e o `mb_sel` (imediato).
 
-O `u_dec` gera quatro sinais: `ld` (`load_pc`) para o `PC`, `we` para a saída `we_ram`, `imm` para o seletor do multiplexador e `op_ula` (`opcode_alu`, 4 bits) para a ULA e para o `u_flags`. A ULA (`ula0`) recebe `acc_out` e `op_b`, e o resultado (`rslt`) entra no `acc_reg`, cuja saída volta para a ULA, para o `u_flags` e para a porta `acc_out`. O `u_flags` também recebe o `op_b`, para o `div0` olhar o operando que a ULA realmente usa. Do `u_flags`, só o `zero` volta para o `u_dec` (`flag_zero`); as saídas `neg`, `par` e `div0` ficam soltas.
+O `u_dec` gera a [palavra de controle](#palavra-de-controle): `ld` (`load_pc`) para o `PC`, `we` para a saída `we_ram`, `wx` para o `addr_reg`, `ax` para o `u_agu0`, `src_b` (`b_sel`) para o `mb_sel` e `op_ula` (`opcode_alu`, 4 bits) para a ULA e para o `u_flags`.
+
+O `addr_reg` é o registrador X. A entrada `x_in` é o `acc_out[7:0]`, gravado na borda do clock só quando `wx = 1`, e a saída `x_out` vai para o `u_agu0` e para o `mb_sel`. O `u_agu0` gera o `addr_ram`: o `operand` cru quando `ax = 0`, ou `x_out + operand` quando `ax = 1`. O `mb_sel` gera o `op_b`: o `sram_out` (`b_sel = 00`), o `operand` estendido com sinal para 32 bits (`01`) ou o `x_out` completado com zeros (`10`).
+
+A ULA (`ula0`) recebe `acc_out` e `op_b`, e o resultado (`rslt`) entra no `acc_reg`, cuja saída volta para a ULA, para o `u_flags`, para o `addr_reg` e para a porta `acc_out`. O `u_flags` também recebe o `op_b`, para o `div0` olhar o operando que a ULA realmente usa. Do `u_flags`, só o `zero` volta para o `u_dec` (`flag_zero`); as saídas `neg`, `par` e `div0` ficam soltas.
 
 | Módulo | Arquivo | Função |
 |---|---|---|
 | `proc_core` | `rtl/core/proc_core.v` | O processador: liga os módulos abaixo |
 | `pc_counter` | `rtl/core/pc_counter.v` | Contador de programa de 8 bits, com carga para salto |
-| `instr_dec` | `rtl/core/instr_dec.v` | Decodificador: transforma o opcode de 8 bits em `imm`, `ld`, `we` e `op_ula` |
+| `instr_dec` | `rtl/core/instr_dec.v` | Decodificador: transforma o opcode de 8 bits na palavra de controle `src_b`, `ld`, `we`, `wx`, `ax` e `op_ula` |
 | `flags_acc` | `rtl/core/flags_acc.v` | Flags sobre o `acc`: `zero`, `neg`, `par` e `div0`. Só o `zero` é usado |
 | `ula32s` | `rtl/core/ula32s.v` | ULA de 32 bits com sinal |
 | `acumulador` | `rtl/core/acumulador.v` | Registrador de 32 bits com sinal e reset síncrono |
+| `reg_X` | `rtl/core/reg_X.v` | Registrador X de 8 bits: grava o `x_in` quando `wx = 1`, com reset síncrono |
+| `agu` | `rtl/core/agu.v` | Gera o endereço da RAM: o `operand` ou `X + operand`, conforme o `ax` |
+| `op_b_sel` | `rtl/core/op_b_sel.v` | Escolhe o operando B da ULA: RAM, imediato ou X, conforme o `src_b` |
 
-Todos os sinais do caminho de dados são declarados `signed`. Basta um barramento sem sinal numa expressão para a conta inteira virar sem sinal, por isso a regra é manter tudo com sinal.
+Todos os sinais do caminho de dados são declarados `signed`. Basta um barramento sem sinal numa expressão para a conta inteira virar sem sinal, por isso a regra é manter tudo com sinal. A exceção são os endereços (`operand` quando é endereço, `x_out`, `addr_ram`), que são sem sinal. O `X` entra no `op_b` já completado com zeros até 32 bits, então chega à ULA como um valor de 0 a 255.
 
 ### Operações da ULA
 
-A ULA calcula todas as operações ao mesmo tempo, e um multiplexador escolhe um dos resultados conforme o `op_ula`. Ela não sabe de onde vem o `b`: quem escolhe entre RAM e imediato é o multiplexador `op_b`, no `proc_core`.
+A ULA calcula todas as operações ao mesmo tempo, e um multiplexador escolhe um dos resultados conforme o `op_ula`. Ela não sabe de onde vem o `b`: quem escolhe entre RAM, imediato e `X` é o `op_b_sel`.
 
 | `op_ula` | Nome | Resultado |
 |---|---|---|
@@ -150,53 +161,65 @@ Cada instrução tem 16 bits: um `opcode` de 8 bits e um `operand` de 8 bits.
 | Campo | Bits | Significado |
 |---|---|---|
 | `opcode` | 15:8 | Qual instrução executar, decodificado pelo `instr_dec` |
-| `operand` | 7:0 | Endereço da RAM (0 a 255), destino do salto (0 a 255) ou imediato (-128 a 127), conforme a instrução |
+| `operand` | 7:0 | Endereço da RAM (0 a 255), deslocamento somado ao `X` (`LDR`, `STR`), destino do salto (0 a 255) ou imediato (-128 a 127), conforme a instrução |
 
-O `operand` sai sempre para a RAM, para o PC e para o multiplexador do operando B. Quem decide qual desses usos vale é o decodificador.
+O `operand` sai sempre para o PC, para o `agu` e para o `op_b_sel`. Quem decide qual desses usos vale é o decodificador.
 
-O `instr_dec` transforma o opcode em uma palavra de controle de 7 bits, `{imm, ld, we, op_ula}`. Essa palavra é interna: a instrução continua com 16 bits.
+### Palavra de controle
+
+O `instr_dec` transforma o opcode em uma palavra de controle de 10 bits, `{src_b, ld, we, wx, ax, op_ula}`. Essa palavra é interna: a instrução continua com 16 bits.
 
 | Sinal | Bits | Significado |
 |---|---|---|
-| `imm` | 6 | 1 faz o operando B da ULA ser o `operand` estendido para 32 bits, e não a RAM |
-| `ld` | 5 | 1 carrega o `operand` no PC (salto) |
-| `we` | 4 | 1 escreve o `acc` em `RAM[operand]` |
+| `src_b` | 9:8 | Operando B da ULA: `00` RAM, `01` `operand` estendido para 32 bits (imediato), `10` `X`. O `11` não é usado e também escolhe a RAM |
+| `ld` | 7 | 1 carrega o `operand` no PC (salto) |
+| `we` | 6 | 1 escreve o `acc` em `RAM[addr_ram]` |
+| `wx` | 5 | 1 grava `acc[7:0]` no `X` |
+| `ax` | 4 | Endereço da RAM: 0 usa o `operand` cru, 1 usa `X + operand` |
 | `op_ula` | 3:0 | Operação da ULA |
+
+`ld`, `we` e `wx` autorizam uma gravação (no PC, na RAM ou no `X`), então só têm efeito na borda de subida do clock. `src_b` e `ax` são seletores de multiplexador e valem durante o ciclo inteiro.
 
 ## Conjunto de instruções
 
-Os opcodes são organizados em grupos pelo dígito hexadecimal de cima. Nos dois grupos da ULA, o dígito de baixo é o próprio código da operação (`op_ula`). Por isso `LDI` (`0x14`) e `LOD` (`0x04`) só diferem no grupo, e `ADI` (`0x10`) e `ADD` (`0x00`) também.
+Os opcodes são organizados em grupos pelo dígito hexadecimal de cima. Nos grupos da ULA (0, 1, 4 e 5), o dígito de baixo é o próprio código da operação (`op_ula`) e o grupo diz de onde vem o operando B. Por isso `LOD` (`0x04`), `LDI` (`0x14`), `LDR` (`0x44`) e `TXA` (`0x54`) só diferem no grupo, e `ADI` (`0x10`) e `ADD` (`0x00`) também.
 
 | Grupo | Faixa | Tipo |
 |---|---|---|
-| 0 | `0x00` a `0x0F` | ULA com o operando B lido da memória |
+| 0 | `0x00` a `0x0F` | ULA com o operando B lido da memória, em `mem[operand]` |
 | 1 | `0x10` a `0x1F` | ULA com o operando B imediato |
 | 2 | `0x20` a `0x2F` | Saltos |
-| 3 | `0x30` a `0x3F` | Escrita na memória |
+| 3 | `0x30` a `0x3F` | Cópia do `acc` para a memória ou para o `X` |
+| 4 | `0x40` a `0x4F` | ULA com o operando B lido da memória, em `mem[X + operand]` |
+| 5 | `0x50` a `0x5F` | ULA com o operando B igual ao `X` |
 
-O montador (`program/montador.py`) reconhece estes mnemônicos. Os opcodes têm que bater com os `define` de `rtl/core/instr_dec.v`.
+O montador (`program/montador.py`) reconhece todos estes mnemônicos. Os opcodes têm que bater com os `define` de `rtl/core/instr_dec.v`.
 
-| Instrução | Opcode | `{imm, ld, we, op_ula}` | Efeito |
+| Instrução | Opcode | `{src_b, ld, we, wx, ax, op_ula}` | Efeito |
 |---|---|---|---|
-| `ADD a` | `0x00` | `0 0 0 0000` | `acc = acc + mem[a]` |
-| `SUB a` | `0x01` | `0 0 0 0001` | `acc = acc - mem[a]` |
-| `MLT a` | `0x02` | `0 0 0 0010` | `acc = acc * mem[a]` |
-| `DIV a` | `0x03` | `0 0 0 0011` | `acc = acc / mem[a]` |
-| `LOD a` | `0x04` | `0 0 0 0100` | `acc = mem[a]` |
-| `NOP` | `0x05` | `0 0 0 0101` | não faz nada |
-| `AND a` | `0x06` | `0 0 0 0110` | `acc = acc & mem[a]` |
-| `OR a` | `0x07` | `0 0 0 0111` | `acc = acc \| mem[a]` |
-| `XOR a` | `0x08` | `0 0 0 1000` | `acc = acc ^ mem[a]` |
-| `NOT` | `0x09` | `0 0 0 1001` | `acc = ~acc` |
-| `ADI k` | `0x10` | `1 0 0 0000` | `acc = acc + k` |
-| `LDI k` | `0x14` | `1 0 0 0100` | `acc = k` |
-| `JMP a` | `0x20` | `0 1 0 0101` | `pc = a` |
-| `JIZ a` | `0x21` | `0 zero 0 0101` | `pc = a` se `acc == 0` |
-| `JNZ a` | `0x22` | `0 ~zero 0 0101` | `pc = a` se `acc != 0` |
-| `HLT` | `0x2F` | `0 1 0 0101` | salta para a própria linha e fica parado |
-| `SET a` | `0x30` | `0 0 1 0101` | `mem[a] = acc` |
+| `ADD a` | `0x00` | `00 0 0 0 0 0000` | `acc = acc + mem[a]` |
+| `SUB a` | `0x01` | `00 0 0 0 0 0001` | `acc = acc - mem[a]` |
+| `MLT a` | `0x02` | `00 0 0 0 0 0010` | `acc = acc * mem[a]` |
+| `DIV a` | `0x03` | `00 0 0 0 0 0011` | `acc = acc / mem[a]` |
+| `LOD a` | `0x04` | `00 0 0 0 0 0100` | `acc = mem[a]` |
+| `NOP` | `0x05` | `00 0 0 0 0 0101` | não faz nada |
+| `AND a` | `0x06` | `00 0 0 0 0 0110` | `acc = acc & mem[a]` |
+| `OR a` | `0x07` | `00 0 0 0 0 0111` | `acc = acc \| mem[a]` |
+| `XOR a` | `0x08` | `00 0 0 0 0 1000` | `acc = acc ^ mem[a]` |
+| `NOT` | `0x09` | `00 0 0 0 0 1001` | `acc = ~acc` |
+| `ADI k` | `0x10` | `01 0 0 0 0 0000` | `acc = acc + k` |
+| `LDI k` | `0x14` | `01 0 0 0 0 0100` | `acc = k` |
+| `JMP a` | `0x20` | `00 1 0 0 0 0101` | `pc = a` |
+| `JIZ a` | `0x21` | `00 zero 0 0 0 0101` | `pc = a` se `acc == 0` |
+| `JNZ a` | `0x22` | `00 ~zero 0 0 0 0101` | `pc = a` se `acc != 0` |
+| `HLT` | `0x2F` | `00 1 0 0 0 0101` | salta para a própria linha e fica parado |
+| `SET a` | `0x30` | `00 0 1 0 0 0101` | `mem[a] = acc` |
+| `STR k` | `0x31` | `00 0 1 0 1 0101` | `mem[X + k] = acc` |
+| `MVX` | `0x32` | `00 0 0 1 0 0101` | `X = acc[7:0]` |
+| `LDR k` | `0x44` | `00 0 0 0 1 0100` | `acc = mem[X + k]` |
+| `TXA` | `0x54` | `10 0 0 0 0 0100` | `acc = X` |
 
-Os opcodes não listados não são usados, e o decodificador os trata como NOP. `SET`, os saltos e `HLT` usam a operação NOP da ULA para o acumulador não mudar.
+Os opcodes não listados não são usados, e o decodificador os trata como NOP. Os saltos, `HLT`, `SET`, `STR` e `MVX` usam a operação NOP da ULA para o acumulador não mudar; nelas o operando B não é usado, e o `src_b` fica em `00`.
 
 ## Imediatos
 
@@ -207,7 +230,7 @@ Os opcodes não listados não são usados, e o decodificador os trata como NOP. 
 | `LOD 5` | `acc = mem[5]` | um endereço |
 | `LDI 5` | `acc = 5` | o valor |
 
-O imediato tem sinal, de -128 a 127, em complemento de dois. O `proc_core` o estende para 32 bits repetindo o bit 7 (`{{24{k[7]}}, k}`), então `ADI -1` decrementa o `acc`, e não existe instrução de subtração com imediato. O montador recusa valores fora desse intervalo e codifica os negativos em 8 bits (`-1` sai `11111111`).
+O imediato tem sinal, de -128 a 127, em complemento de dois. O `op_b_sel` o estende para 32 bits repetindo o bit 7 (`{{24{k[7]}}, k}`), então `ADI -1` decrementa o `acc`, e não existe instrução de subtração com imediato. O montador recusa valores fora desse intervalo e codifica os negativos em 8 bits (`-1` sai `11111111`).
 
 Com os imediatos, o programa cria as próprias constantes e inicializa as próprias variáveis, e o `ram.txt` fica só com as entradas. Esta soma `n + (n-1) + ... + 1` precisa só de `mem[0] = n`:
 
@@ -255,9 +278,50 @@ JNZ 2      ; 3: ainda não zerou? volta
 HLT        ; 4
 ```
 
+## Ponteiros: o registrador X
+
+Nas instruções do grupo 0 e no `SET`, o endereço da RAM é fixo no `operand`, então um laço acessa sempre a mesma posição. O `X` é um registrador de 8 bits, do tamanho de um endereço, que guarda um endereço calculado durante a execução. O `LDR` e o `STR` acessam a RAM em `X + k`, e assim a mesma instrução lê ou escreve uma posição diferente a cada volta de um laço. É o que permite percorrer vetores e tabelas.
+
+| Instrução | Efeito | No hardware |
+|---|---|---|
+| `MVX` | `X = acc[7:0]` | `wx = 1`: o `X` grava o `x_in` na borda do clock. A ULA fica em NOP |
+| `TXA` | `acc = X` | `src_b = 10`: o `X` entra no `op_b`, e a ULA faz LOAD |
+| `LDR k` | `acc = mem[X + k]` | `ax = 1`: o `agu` manda `X + k` para a RAM, e a ULA faz LOAD |
+| `STR k` | `mem[X + k] = acc` | `ax = 1` e `we = 1`: a RAM grava o `acc` em `X + k` na borda do clock |
+
+O `LDR` tem a mesma palavra de controle do `LOD`, e o `STR` a mesma do `SET`; só o `ax` muda. O `agu` calcula `X + operand` em todo ciclo, e o `ax` só escolhe se a soma ou o `operand` cru vira o endereço.
+
+O `X` guarda valores de 0 a 255, e isso tem consequências na hora de programar:
+
+- O `MVX` fica só com os 8 bits de baixo do `acc`. Valores fora de 0 a 255 dão a volta sem aviso: 256 vira 0, 300 vira 44 e -1 vira 255.
+- O `TXA` completa o `X` com zeros, então devolve sempre um valor de 0 a 255. Um `MVX` seguido de `TXA` só devolve o mesmo número se ele estiver entre 0 e 255.
+- A soma `X + k` também dá a volta em 256, e por isso o `k` pode ser negativo: `LDR -1` lê `mem[X - 1]`. Em 8 bits, `k = -1` e `k = 255` são o mesmo deslocamento.
+- Num laço que decrementa o `X`, depois do 0 vem o 255. Teste o fim do laço por igualdade (`JIZ`/`JNZ` sobre uma diferença), não por sinal.
+
+Esta soma percorre `mem[10]` a `mem[14]` com o `X`:
+
+```asm
+LDI 10     ; 0: acc = 10
+MVX        ; 1: X = 10, aponta para o primeiro elemento
+LDI 0      ; 2
+SET 1      ; 3: soma = 0
+LDR 0      ; 4: laço: acc = mem[X]
+ADD 1      ; 5: acc = mem[X] + soma
+SET 1      ; 6: soma = acc
+TXA        ; 7: acc = X
+ADI 1      ; 8: acc = X + 1
+MVX        ; 9: X = X + 1 (o acc continua X + 1)
+ADI -15    ; 10: acc = X - 15, zera quando X chega a 15
+JNZ 4      ; 11: ainda não? volta
+LOD 1      ; 12: acc = soma
+HLT        ; 13
+```
+
+Com `mem[10]` a `mem[14]` valendo 1, 2, 3, 4 e 5, ele para no `HLT` da linha 13 com `acc = 15` e `X = 15`.
+
 ## Escrevendo um programa
 
-1. Escreva o programa em assembly, um comando por linha, com endereços em decimal de 0 a 255 e imediatos de -128 a 127. Comentários começam com `;`, `#` ou `//`.
+1. Escreva o programa em assembly, um comando por linha, com endereços em decimal de 0 a 255, imediatos (`LDI`, `ADI`) de -128 a 127 e deslocamentos do `LDR` e do `STR` de -128 a 255. Comentários começam com `;`, `#` ou `//`.
 
    ```asm
    LOD 0      ; acc = mem[0]
@@ -295,13 +359,14 @@ A pasta `.aurora8/` é gerada pela AURORA a cada compilação e está no `.gitig
 
 ### Esquemáticos
 
-As figuras em `docs/rtl/` são prints do RTL viewer, com os painéis de hierarquia e de detalhes fechados. Depois de mudar o RTL, abra o viewer com `aurora synth --open`, entre em cada módulo (dois cliques na instância: `sys` e depois `u_core`), tire o print e salve por cima do arquivo de mesmo nome em `docs/rtl/`:
+As figuras em `docs/rtl/` são SVGs gerados pelo botão **Exportar SVG** do RTL viewer (o ícone de download no canto superior direito), no tema escuro. O arquivo exportado traz o módulo inteiro, sem os painéis e sem depender do zoom, com os nomes das redes e as larguras dos barramentos que estiverem ligados na barra (o padrão é tudo ligado). Depois de mudar o RTL, abra o viewer com `aurora synth --open`, entre em cada módulo (pelo painel de hierarquia, ou com dois cliques na instância: `sys` e depois `u_core`), exporte e salve por cima do arquivo de mesmo nome em `docs/rtl/`:
 
 | Figura | Módulo no viewer |
 |---|---|
-| `docs/rtl/proc_DE2_115.png` | topo |
-| `docs/rtl/sys_prot.png` | `sys` |
-| `docs/rtl/proc_core.png` | `sys` > `u_core` |
+| `docs/rtl/proc_DE2_115.svg` | topo |
+| `docs/rtl/sys_prot.svg` | `sys` |
+| `docs/rtl/proc_core.svg` | `sys` > `u_core` |
+
 
 ## Estrutura
 
@@ -309,7 +374,7 @@ As figuras em `docs/rtl/` são prints do RTL viewer, com os painéis de hierarqu
 rtl/        módulos Verilog
   board/    topo da placa, debounce e displays (proc_DE2_115, debounce, display_acc32, hex7, dig7)
   sys/      sistema e memórias (sys_prot, rom, ram)
-  core/     processador (proc_core, pc_counter, instr_dec, flags_acc, ula32s, acumulador)
+  core/     processador (proc_core, pc_counter, instr_dec, flags_acc, ula32s, acumulador, reg_X, agu, op_b_sel)
 program/    montador, programas .asm e as imagens da ROM e da RAM
 docs/rtl/   esquemáticos RTL usados neste README
 tb/         bancadas de teste
@@ -323,20 +388,6 @@ DLP-Proc0.spf   projeto da AURORA
 - O `flags_acc` também calcula `neg`, `par` e `div0`, mas nenhuma instrução usa esses flags. O lint avisa que os três estão sem uso no `proc_core`.
 - A divisão por zero não é tratada pela ULA. O flag `div0` detecta o caso, mas não está ligado a nada.
 - O programa não tem acesso a entrada e saída: nenhuma instrução lê os botões ou as chaves, nem escreve nos displays ou nos LEDs. Para o `sys_prot` virar um microcontrolador, o caminho mais simples é mapear entrada e saída em endereços da RAM, sem mudar o `proc_core`.
-- O endereço de RAM de cada instrução é fixo no `operand`, então um laço acessa sempre as mesmas posições e não consegue percorrer um vetor (ver [Próxima atualização](#próxima-atualização-ponteiros)).
+- Mudar o `X` custa três instruções (`TXA`, `ADI k`, `MVX`) e passa pelo `acc`, que termina com o novo valor do `X`.
 - O `display5.v` e o `decimal16_dabble.v`, da versão de 16 bits, não são mais usados, mas continuam no projeto. Por isso o `aurora check` mostra o `display5` como um segundo topo.
 - As bancadas em `tb/` instanciam o módulo `proc_placa`, de uma versão anterior, e precisam ser adaptadas. Com a separação, dá para testar o `proc_core` sozinho, com o testbench fazendo o papel das memórias. O projeto não tem testbench configurado.
-- Os programas montados antes do formato de 16 bits e da organização dos opcodes em grupos precisam ser remontados a partir do `.asm`.
-
-## Próxima atualização: ponteiros
-
-O plano é acrescentar um segundo registrador, o `X` (8 bits, do tamanho de um endereço), para guardar um endereço calculado durante a execução. Com ele, a mesma instrução acessa uma posição diferente a cada volta de um laço, o que permite trabalhar com vetores, tabelas e, mais adiante, uma pilha.
-
-| Instrução | Efeito |
-|---|---|
-| `MVX` | `X = acc` |
-| `TXA` | `acc = X` |
-| `LDR k` | `acc = mem[X + k]`, como o `LOD`, mas com o endereço vindo do `X` |
-| `STR k` | `mem[X + k] = acc`, como o `SET`, mas com o endereço vindo do `X` |
-
-No hardware, isso pede o registrador `X` dentro do `proc_core`, um somador `X + operand`, um multiplexador no endereço da RAM e sinais novos na palavra de controle: um para gravar o `X` (`MVX`), um para escolher o endereço calculado (`LDR`, `STR`) e uma terceira opção no multiplexador do operando B, para o `TXA` levar o `X` ao `acc`.

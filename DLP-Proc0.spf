@@ -2,13 +2,13 @@
   "metadata": {
     "projectName": "DLP-Proc0",
     "createdAt": "2026-10-13T13:57:31.955Z",
-    "lastModified": "2026-12-01T20:01:33.751Z",
+    "lastModified": "2026-12-02T13:23:37.589Z",
     "computerName": "DESKTOP-84DOCI2",
     "appVersion": "lace 0.7.0",
-    "projectPath": "/home/aaraujo/Projetos/DLP-Proc0"
+    "projectPath": "C:\\Users\\Aluno\\Projetos\\port_CycloneV_acc"
   },
   "structure": {
-    "basePath": "/home/aaraujo/Projetos/DLP-Proc0",
+    "basePath": "C:\\Users\\Aluno\\Projetos\\port_CycloneV_acc",
     "folders": [],
     "processors": [],
     "topLevelFile": "rtl/board/proc_DE2_115.v",
@@ -92,6 +92,21 @@
       {
         "name": "hex7.v",
         "path": "rtl/board/hex7.v",
+        "isTopLevel": false
+      },
+      {
+        "name": "reg_X.v",
+        "path": "rtl/core/reg_X.v",
+        "isTopLevel": false
+      },
+      {
+        "name": "op_b_sel.v",
+        "path": "rtl/core/op_b_sel.v",
+        "isTopLevel": false
+      },
+      {
+        "name": "agu.v",
+        "path": "rtl/core/agu.v",
         "isTopLevel": false
       }
     ],

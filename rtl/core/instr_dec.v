@@ -1,19 +1,23 @@
 // ======================================================================== //
 // Module Name: instr_dec
 // Author:      Arthur Araújo Martins
-// Date:        2026-11-24
+// Date:        2026-12-02
 //
 // Description: Instruction decoder. Turns the 8-bit opcode into the
-//              7-bit control word {imm, ld, we, op_ula[3:0]}. For the
-//              conditional jumps (JIZ, JNZ), ld comes from the zero
-//              flag. imm = 1 (LDI, ADI) makes ALU operand B the
-//              sign-extended operand instead of the RAM data.
+//              9-bit control word {src_b[1:0], ld, we, wx, ax, op_ula[3:0]}.
+//              For the conditional jumps (JIZ, JNZ), ld comes from the
+//              zero flag. src_b picks ALU operand B: 00 RAM data, 01 the
+//              sign-extended operand (LDI, ADI), 10 the X register (TXA).
+//              wx = 1 loads acc[7:0] into X (MVX); ax = 1 makes the RAM
+//              address X + operand instead of the operand (LDR, STR).
 //              Opcodes must match program/montador.py.
 // ======================================================================== //
-// Opcodes em grupos pelo digito hexadecimal de cima. Nos grupos 0 e 1, o
-// digito de baixo e o codigo da operacao da ULA (op_ula).
-//   0x0X  ULA, operando B da memoria       0x2X  saltos
-//   0x1X  ULA, operando B imediato         0x3X  escrita na memoria
+// Opcodes em grupos pelo digito hexadecimal de cima. Nos grupos 0, 1, 4 e 5,
+// o digito de baixo e o codigo da operacao da ULA (op_ula); o grupo diz de
+// onde vem o operando B.
+//   0x0X  ULA, operando B = mem[operand]      0x3X  copia do acc para fora
+//   0x1X  ULA, operando B = operand           0x4X  ULA, operando B = mem[X + operand]
+//   0x2X  saltos                              0x5X  ULA, operando B = X
 
 // ULA com memoria
 `define ADD                     8'h00
@@ -34,48 +38,57 @@
 `define JIZ                     8'h21
 `define JNZ                     8'h22
 `define HLT                     8'h2F
-// Escrita na memoria
+// Copia do acc para a memoria ou para o X
 `define SET                     8'h30
+`define STR                     8'h31
+`define MVX                     8'h32
+// ULA com memoria indexada pelo X
+`define LDR                     8'h44
+// ULA com o X
+`define TXA                     8'h54
 
 module instr_dec(
     input   [7:0] opcode,
-    input         zero,         
-    output        we,ld,imm,
+    input         zero,
+    output        we, ld, wx, ax,
+    output  [1:0] src_b,
     output  [3:0] op_ula
 );
-    
-    reg [6:0] data;      // {imm, ld, we, op_ula[3:0]}
+
+    reg [9:0] data;      // {src_b[1:0], ld, we, wx, ax, op_ula[3:0]}
 
     always @(*) begin
         case (opcode)
-        //                   imm ld we op_ula
-        // ULA com memoria: operando B = RAM[operand]
-            `ADD:    data = 7'b0_0_0_0000;
-            `SUB:    data = 7'b0_0_0_0001;
-            `MUL:    data = 7'b0_0_0_0010;
-            `DIV:    data = 7'b0_0_0_0011;
-            `LOD:    data = 7'b0_0_0_0100;
-            `NOP:    data = 7'b0_0_0_0101;
-            `AND:    data = 7'b0_0_0_0110;
-            `OR:     data = 7'b0_0_0_0111;
-            `XOR:    data = 7'b0_0_0_1000;
-            `NOT:    data = 7'b0_0_0_1001;   
-        // ULA com imediato: operando B = operand estendido
-            `ADI:    data = 7'b1_0_0_0000;
-            `LDI:    data = 7'b1_0_0_0100;
-        // Saltos: a ULA fica em NOP para o acc nao mudar
-            `JMP:    data = 7'b0_1_0_0101;
-            `JIZ:    data = {1'b0,  zero, 1'b0, 4'b0101};  // acc == 0
-            `JNZ:    data = {1'b0, ~zero, 1'b0, 4'b0101};  // acc != 0
-            `HLT:    data = 7'b0_1_0_0101;   // salta para a propria linha
-        // Escrita na memoria
-            `SET:    data = 7'b0_0_1_0101;   // RAM[operand] = acc
-            default: data = 7'b0_0_0_0101;   // codigo nao usado: NOP
+        //                 src ld we wx ax op_ula
+            `ADD:    data = 10'b00_0_0_0_0_0000;
+            `SUB:    data = 10'b00_0_0_0_0_0001;
+            `MUL:    data = 10'b00_0_0_0_0_0010;
+            `DIV:    data = 10'b00_0_0_0_0_0011;
+            `LOD:    data = 10'b00_0_0_0_0_0100;
+            `NOP:    data = 10'b00_0_0_0_0_0101;
+            `AND:    data = 10'b00_0_0_0_0_0110;
+            `OR:     data = 10'b00_0_0_0_0_0111;
+            `XOR:    data = 10'b00_0_0_0_0_1000;
+            `NOT:    data = 10'b00_0_0_0_0_1001;
+            `ADI:    data = 10'b01_0_0_0_0_0000;
+            `LDI:    data = 10'b01_0_0_0_0_0100;
+            `JMP:    data = 10'b00_1_0_0_0_0101;
+            `JIZ:    data = {2'b00,  zero, 3'b000, 4'b0101}; 
+            `JNZ:    data = {2'b00, ~zero, 3'b000, 4'b0101}; 
+            `HLT:    data = 10'b00_1_0_0_0_0101;  
+            `SET:    data = 10'b00_0_1_0_0_0101;  
+            `STR:    data = 10'b00_0_1_0_1_0101;   
+            `MVX:    data = 10'b00_0_0_1_0_0101;   
+            `LDR:    data = 10'b00_0_0_0_1_0100;
+            `TXA:    data = 10'b10_0_0_0_0_0100;
+            default: data = 10'b00_0_0_0_0_0101;   
         endcase
     end
 
-    assign imm    = data[6];
-    assign ld     = data[5];
-    assign we     = data[4];
+    assign src_b  = data[9:8];
+    assign ld     = data[7];
+    assign we     = data[6];
+    assign wx     = data[5];
+    assign ax     = data[4];
     assign op_ula = data[3:0];
 endmodule

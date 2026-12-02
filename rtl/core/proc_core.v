@@ -29,23 +29,21 @@ module proc_core (
     wire  [7:0] opcode;
     wire        load_pc;
     wire  [3:0] opcode_alu;
-    wire        imm;        
+    wire  [1:0] b_sel;        
     wire  [7:0] operand;
-
+    wire        ax_agu;
+    wire        wx_regX;
     assign opcode   = data_rom [15:8];
-    assign addr_ram = data_rom [7:0];
-    assign operand  = addr_ram;
+    assign operand = data_rom [7:0];
+    
 
 // Auxiliar Wires
     wire signed [31:0] rslt;
-    wire signed [31:0] imm_ext;
     wire signed [31:0] op_b;
+    wire        [ 7:0] x_in;
+    wire        [ 7:0] x_out;
 
-// ALU Operand B: RAM or sign-extended immediate
-
-    assign imm_ext = {{24{operand[7]}}, operand};
-    assign op_b    = imm ? imm_ext : sram_out;
-
+    assign x_in = acc_out[7:0];
 // Flags
     wire flag_zero, flag_neg, flag_par, flag_div0;
 
@@ -54,16 +52,18 @@ module proc_core (
         .opcode(opcode),
         .zero(flag_zero),
         .op_ula(opcode_alu),
+        .ax(ax_agu),
+        .wx(wx_regX),
         .we(we_ram),
         .ld(load_pc),
-        .imm(imm)
+        .src_b(b_sel)
     );
 
     pc_counter PC (
         .clk(clk),
         .rst(rst),
         .addr(addr_rom),
-        .target(addr_ram),
+        .target(operand),
         .load(load_pc)
     );
 
@@ -89,6 +89,29 @@ module proc_core (
         .neg(flag_neg),
         .par(flag_par),
         .div0(flag_div0)
+    );
+
+    reg_X addr_reg(
+        .clk(clk),
+        .rst(rst),
+        .wx(wx_regX),
+        .x_in(x_in),
+        .x_out(x_out)
+    );
+
+    agu u_agu0(
+        .operand(operand),
+        .x(x_out),
+        .ax(ax_agu),
+        .addr_ram(addr_ram)
+    );
+
+    op_b_sel mb_sel(
+        .ram(sram_out),
+        .operand(operand),
+        .X(x_out),
+        .b_sel(b_sel),
+        .op_b(op_b)
     );
 
 endmodule

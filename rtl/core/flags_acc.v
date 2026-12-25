@@ -5,8 +5,8 @@
 //
 // Description: Combinational flags on the 32-bit accumulator: zero
 //              (acc == 0), neg (acc < 0), par (acc is even) and div0
-//              (the current instruction divides by zero). Only zero is
-//              used, by JIZ and JNZ.
+//              (the current instruction divides by zero). zero is used by
+//              JIZ and JNZ, neg by JNG.
 // ======================================================================== //
 module flags_acc (
     input signed [31:0] acc,

@@ -112,14 +112,14 @@ O `u_dec` gera a [palavra de controle](#palavra-de-controle): `ld` (`load_pc`) p
 
 O `addr_reg` é o registrador X. A entrada `x_in` é o `acc_out[7:0]`, gravado na borda do clock só quando `wx = 1`, e a saída `x_out` vai para o `u_agu0` e para o `mb_sel`. O `u_agu0` gera o `addr_ram`: o `operand` cru quando `ax = 0`, ou `x_out + operand` quando `ax = 1`. O `mb_sel` gera o `op_b`: o `sram_out` (`b_sel = 00`), o `operand` estendido com sinal para 32 bits (`01`) ou o `x_out` completado com zeros (`10`).
 
-A ULA (`ula0`) recebe `acc_out` e `op_b`, e o resultado (`rslt`) entra no `acc_reg`, cuja saída volta para a ULA, para o `u_flags`, para o `addr_reg` e para a porta `acc_out`. O `u_flags` também recebe o `op_b`, para o `div0` olhar o operando que a ULA realmente usa. Do `u_flags`, só o `zero` volta para o `u_dec` (`flag_zero`); as saídas `neg`, `par` e `div0` ficam soltas.
+A ULA (`ula0`) recebe `acc_out` e `op_b`, e o resultado (`rslt`) entra no `acc_reg`, cuja saída volta para a ULA, para o `u_flags`, para o `addr_reg` e para a porta `acc_out`. O `u_flags` também recebe o `op_b`, para o `div0` olhar o operando que a ULA realmente usa. Do `u_flags`, o `zero` e o `neg` voltam para o `u_dec` (`flag_zero` e `flag_neg`); as saídas `par` e `div0` ficam soltas.
 
 | Módulo | Arquivo | Função |
 |---|---|---|
 | `proc_core` | `rtl/core/proc_core.v` | O processador: liga os módulos abaixo |
 | `pc_counter` | `rtl/core/pc_counter.v` | Contador de programa de 8 bits, com carga para salto |
 | `instr_dec` | `rtl/core/instr_dec.v` | Decodificador: transforma o opcode de 8 bits na palavra de controle `src_b`, `ld`, `we`, `wx`, `ax` e `op_ula` |
-| `flags_acc` | `rtl/core/flags_acc.v` | Flags sobre o `acc`: `zero`, `neg`, `par` e `div0`. Só o `zero` é usado |
+| `flags_acc` | `rtl/core/flags_acc.v` | Flags sobre o `acc`: `zero`, `neg`, `par` e `div0`. O `zero` e o `neg` são usados pelos saltos condicionais |
 | `ula32s` | `rtl/core/ula32s.v` | ULA de 32 bits com sinal |
 | `acumulador` | `rtl/core/acumulador.v` | Registrador de 32 bits com sinal e reset síncrono |
 | `reg_X` | `rtl/core/reg_X.v` | Registrador X de 8 bits: grava o `x_in` quando `wx = 1`, com reset síncrono |
@@ -212,6 +212,7 @@ O montador (`program/montador.py`) reconhece todos estes mnemônicos. Os opcodes
 | `JMP a` | `0x20` | `00 1 0 0 0 0101` | `pc = a` |
 | `JIZ a` | `0x21` | `00 zero 0 0 0 0101` | `pc = a` se `acc == 0` |
 | `JNZ a` | `0x22` | `00 ~zero 0 0 0 0101` | `pc = a` se `acc != 0` |
+| `JNG a` | `0x23` | `00 neg 0 0 0 0101` | `pc = a` se `acc < 0` |
 | `HLT` | `0x2F` | `00 1 0 0 0 0101` | salta para a própria linha e fica parado |
 | `SET a` | `0x30` | `00 0 1 0 0 0101` | `mem[a] = acc` |
 | `STR k` | `0x31` | `00 0 1 0 1 0101` | `mem[X + k] = acc` |
@@ -254,11 +255,20 @@ Para constantes fora de -128 a 127, guarde o valor na RAM pelo `ram.txt` e use a
 
 ## Saltos condicionais
 
-`JIZ` e `JNZ` não fazem conta nem mexem no `acc`: só escolhem a próxima linha. O PC tem duas opções, `pc + 1` ou o `operand`, e o sinal `ld` escolhe entre elas. Nas instruções comuns o `ld` é fixo em 0, no `JMP` e no `HLT` é fixo em 1, e nos saltos condicionais ele é o próprio flag `zero` do `flags_acc` (ou o inverso dele), que muda conforme o valor do `acc` naquele ciclo.
+`JIZ`, `JNZ` e `JNG` não fazem conta nem mexem no `acc`: só escolhem a próxima linha. O PC tem duas opções, `pc + 1` ou o `operand`, e o sinal `ld` escolhe entre elas. Nas instruções comuns o `ld` é fixo em 0, no `JMP` e no `HLT` é fixo em 1, e nos saltos condicionais ele é um flag do `flags_acc`, que muda conforme o valor do `acc` naquele ciclo: o `zero` no `JIZ`, o inverso dele no `JNZ` e o `neg` (bit 31 do `acc`) no `JNG`.
 
-O teste olha o `acc` deixado pela instrução anterior. Para comparar dois valores, subtraia um do outro antes do salto: `x - y` dá zero exatamente quando `x == y`.
+O teste olha o `acc` deixado pela instrução anterior. Para comparar dois valores, subtraia um do outro antes do salto: `x - y` dá zero exatamente quando `x == y` (`JIZ`, `JNZ`) e é negativo exatamente quando `x < y` (`JNG`). Trocando a ordem da subtração, o `JNG` cobre as quatro comparações de ordem:
 
-Qualquer programa pode ser escrito com um só dos dois, mais `JMP`. Ter os dois economiza esse `JMP`. Escolha pela situação em que o programa deve desviar:
+| Pergunta | Conta antes do salto | Desvia quando |
+|---|---|---|
+| `x < y` | `LOD x`, `SUB y` | o `JNG` salta |
+| `x >= y` | `LOD x`, `SUB y` | o `JNG` não salta |
+| `x > y` | `LOD y`, `SUB x` | o `JNG` salta |
+| `x <= y` | `LOD y`, `SUB x` | o `JNG` não salta |
+
+A subtração pode dar a volta em 32 bits quando `x` e `y` são grandes e de sinais opostos (por exemplo, `2000000000 - (-2000000000)`), e aí o sinal sai errado. Não há flag de overflow para corrigir isso; com valores menores que 2³⁰ em módulo, a comparação é sempre correta.
+
+Entre `JIZ` e `JNZ`, qualquer programa pode ser escrito com um só dos dois, mais `JMP`. Ter os dois economiza esse `JMP`. Escolha pela situação em que o programa deve desviar:
 
 - `JNZ`: repetir enquanto o `acc` não zerou. Fica no fim do laço e aponta para trás, como um `do while`.
 - `JIZ`: desviar quando o `acc` zerou. Fica no começo do laço ou num `if`, e aponta para frente.
@@ -277,6 +287,20 @@ ADI -1     ; 2: acc = acc - 1
 JNZ 2      ; 3: ainda não zerou? volta
 HLT        ; 4
 ```
+
+O `JNG` responde perguntas de ordem. Este programa deixa no `acc` o maior entre `mem[0]` e `mem[1]`:
+
+```asm
+LOD 0      ; 0: acc = a
+SUB 1      ; 1: acc = a - b
+JNG 5      ; 2: a < b? então b é o maior
+LOD 0      ; 3: acc = a
+JMP 6      ; 4
+LOD 1      ; 5: acc = b
+HLT        ; 6: acc = o maior
+```
+
+Num laço, o `JNG` também serve para testar um limite que o contador pode pular: em vez de "chegou em 15?" (`ADI -15`, `JNZ`), a pergunta vira "ainda é menor que 15?" (`ADI -15`, `JNG`), que termina mesmo quando o contador anda de 2 em 2.
 
 ## Ponteiros: o registrador X
 
@@ -385,7 +409,7 @@ DLP-Proc0.spf   projeto da AURORA
 
 ## Estado atual
 
-- O `flags_acc` também calcula `neg`, `par` e `div0`, mas nenhuma instrução usa esses flags. O lint avisa que os três estão sem uso no `proc_core`.
+- O `flags_acc` também calcula `par` e `div0`, mas nenhuma instrução usa esses flags. O lint avisa que os dois estão sem uso no `proc_core`.
 - A divisão por zero não é tratada pela ULA. O flag `div0` detecta o caso, mas não está ligado a nada.
 - O programa não tem acesso a entrada e saída: nenhuma instrução lê os botões ou as chaves, nem escreve nos displays ou nos LEDs. Para o `sys_prot` virar um microcontrolador, o caminho mais simples é mapear entrada e saída em endereços da RAM, sem mudar o `proc_core`.
 - Mudar o `X` custa três instruções (`TXA`, `ADI k`, `MVX`) e passa pelo `acc`, que termina com o novo valor do `X`.

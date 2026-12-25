@@ -1,13 +1,14 @@
 // ======================================================================== //
 // Module Name: instr_dec
 // Author:      Arthur Araújo Martins
-// Date:        2026-12-02
+// Date:        2026-12-25
 //
 // Description: Instruction decoder. Turns the 8-bit opcode into the
-//              9-bit control word {src_b[1:0], ld, we, wx, ax, op_ula[3:0]}.
-//              For the conditional jumps (JIZ, JNZ), ld comes from the
-//              zero flag. src_b picks ALU operand B: 00 RAM data, 01 the
-//              sign-extended operand (LDI, ADI), 10 the X register (TXA).
+//              10-bit control word {src_b[1:0], ld, we, wx, ax, op_ula[3:0]}.
+//              For the conditional jumps, ld comes from a flag: zero for
+//              JIZ and JNZ, neg (acc < 0) for JNG. src_b picks ALU
+//              operand B: 00 RAM data, 01 the sign-extended operand
+//              (LDI, ADI), 10 the X register (TXA).
 //              wx = 1 loads acc[7:0] into X (MVX); ax = 1 makes the RAM
 //              address X + operand instead of the operand (LDR, STR).
 //              Opcodes must match program/montador.py.
@@ -37,6 +38,7 @@
 `define JMP                     8'h20
 `define JIZ                     8'h21
 `define JNZ                     8'h22
+`define JNG                     8'h23
 `define HLT                     8'h2F
 // Copia do acc para a memoria ou para o X
 `define SET                     8'h30
@@ -50,6 +52,7 @@
 module instr_dec(
     input   [7:0] opcode,
     input         zero,
+    input         neg,
     output        we, ld, wx, ax,
     output  [1:0] src_b,
     output  [3:0] op_ula
@@ -75,6 +78,7 @@ module instr_dec(
             `JMP:    data = 10'b00_1_0_0_0_0101;
             `JIZ:    data = {2'b00,  zero, 3'b000, 4'b0101}; 
             `JNZ:    data = {2'b00, ~zero, 3'b000, 4'b0101}; 
+            `JNG:    data = {2'b00,  neg,  3'b000, 4'b0101};   // acc < 0
             `HLT:    data = 10'b00_1_0_0_0_0101;  
             `SET:    data = 10'b00_0_1_0_0_0101;  
             `STR:    data = 10'b00_0_1_0_1_0101;   

@@ -19,12 +19,13 @@ X + operand) e op_ula.
     0x0X ULA com mem[a]:     ADD 00  SUB 01  MLT 02  DIV 03  LOD 04  NOP 05
                              AND 06  OR 07   XOR 08  NOT 09
     0x1X ULA com imediato:   ADI 10  LDI 14
-    0x2X saltos:             JMP 20  JIZ 21  JNZ 22  HLT 2F
+    0x2X saltos:             JMP 20  JIZ 21  JNZ 22  JNG 23  HLT 2F
     0x3X copia do acc:       SET 30  STR 31  MVX 32
     0x4X ULA com mem[X + k]: LDR 44
     0x5X ULA com o X:        TXA 54
     JIZ addr    = salta para addr se acc == 0
     JNZ addr    = salta para addr se acc != 0
+    JNG addr    = salta para addr se acc < 0
     HLT         = salto para a propria linha (sem addr)
     NOP         sem addr (sai 00000000)
     NOT         sem addr: acc = ~acc
@@ -72,6 +73,7 @@ OPCODES = {
     "JMP": 0x20,
     "JIZ": 0x21,
     "JNZ": 0x22,
+    "JNG": 0x23,
     "HLT": 0x2F,
     "SET": 0x30,
     "STR": 0x31,
@@ -102,6 +104,7 @@ DESCRICAO = {
     "JMP": "pc = {a}",
     "JIZ": "pc = {a} se acc == 0",
     "JNZ": "pc = {a} se acc != 0",
+    "JNG": "pc = {a} se acc < 0",
     "HLT": "para (pc = {a})",
     "LDI": "acc = {a}",
     "ADI": "acc = acc + {a}",

@@ -51,6 +51,7 @@ module proc_core (
     instr_dec u_dec(
         .opcode(opcode),
         .zero(flag_zero),
+        .neg(flag_neg),
         .op_ula(opcode_alu),
         .ax(ax_agu),
         .wx(wx_regX),
